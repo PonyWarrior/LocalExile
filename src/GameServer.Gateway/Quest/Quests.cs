@@ -643,8 +643,10 @@ public static partial class Quests
             || Of<KilledAllRule>().Any(r => r.Flags.Contains(flag))
             || Of<ThresholdRule>().Any(r => r.Flags.Contains(flag));
 
-        /// <summary>The flag a dialogue row sets when chosen: its QuestFlag4, unless an event owns that flag (<see cref="SetByEvent"/>).</summary>
-        public string? TalkStartFlag(NpcCatalog.Talk talk) => talk.StartFlag is { } start && !SetByEvent(start) ? start : null;
+        /// <summary>The flag a dialogue row sets when chosen: its QuestFlag4, unless an event owns that flag (<see cref="SetByEvent"/>)
+        /// or it is a reward offer's taken flag (<see cref="RewardTakenFlag"/>).</summary>
+        public string? TalkStartFlag(NpcCatalog.Talk talk) =>
+            talk.StartFlag is { } start && !SetByEvent(start) && !RewardTakenFlag(start) ? start : null;
 
         /// <summary>Whether the area's population leaves this boss out: a quest brings it (an NPC that turns into it, a second
         /// form).</summary>
@@ -717,6 +719,13 @@ public static partial class Quests
     public static IReadOnlyList<BlockerRule> Blockers(string areaId) => Everything.Blockers(areaId);
     public static bool SetByEvent(string flag) => Everything.SetByEvent(flag);
     public static string? TalkStartFlag(NpcCatalog.Talk talk) => Everything.TalkStartFlag(talk);
+
+    /// <summary>Whether the flag is a QuestRewardOffers taken flag: only claiming that offer sets it. Dialla's "The Rapture"
+    /// rows 527-529 (both Eyes, or the second one, handed in) name a4q3q4-QuestRewardTaken as QuestFlag4 (it keeps their
+    /// "!" up until the reward is claimed); setting it on the talk forfeited offer 29 "Rapture Reward".</summary>
+    public static bool RewardTakenFlag(string flag) => rewardTakenFlags.Value.Contains(flag);
+    static readonly Lazy<HashSet<string>> rewardTakenFlags =
+        new(() => [.. QuestRewardCatalog.Load().Offers.Select(o => o.TakenFlag).OfType<string>()]);
     public static bool QuestSpawned(string areaId, string varietyId) => Everything.QuestSpawned(areaId, varietyId);
 
     /// <summary>Flags every character starts with unconditionally (none in retail 3.29: hideout flags are projected in

@@ -662,8 +662,10 @@ static class PortalsFeature
     // A town's rooms mark its portal spots (TownPortal lines in the .arm). Retail (capture-20261209-141649) creates a
     // player coming through a town portal on the first spot in all ten captured towns; Oriath (2_11_town) is ESTIMATED
     // the same. A player who came through their portal stands on its spot. Otherwise the first spot no party member in
-    // this instance holds (their portal back, or the spot they arrived on before it opens). ESTIMATED: no party capture;
-    // a stranger's spot never counts (retail put the player on a cell another, non-party player stood on).
+    // this instance holds (their portal back, or the spot they arrived on before it opens): retail (capture-20261210-204414,
+    // Oriath Docks) drew a party member's portal on the second spot beside the player's own on the first. ESTIMATED: where
+    // that member arrives, and the order with more members; a stranger's spot never counts (retail put the player on a cell
+    // another, non-party player stood on).
     internal static (int X, int Y)? TownPortalSpot(Player player, bool besideOwn = false)
     {
         var spots = player.Layout.Level?.RoomObjects.Where(o => o.Type == TownPortalSpotType).ToList();
@@ -830,7 +832,9 @@ static class PortalsFeature
                 if (ReferenceEquals(other, player) || other.Character.Ssf
                     || other.Closed || other.LeavingArea || !other.Connection.PlayerSent
                     || other.Layout.Hash != leadsTo) continue;
-                try { await ShowPeerPortal(other, owner, portal, toHideout: false, replace: true, backAt: TownPortalPosition(other)); }
+                // Off the viewer's own spot: retail (capture-20261210-204414) drew a party member's portal opened while the
+                // player stood in Oriath Docks on their own portal's spot on the town's next spot.
+                try { await ShowPeerPortal(other, owner, portal, toHideout: false, replace: true, backAt: TownPortalPosition(other, besideOwn: true)); }
                 catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
             }
         }

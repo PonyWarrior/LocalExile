@@ -567,8 +567,9 @@ public sealed partial class UltimatumModule : IModule
             ? Math.Clamp((int)(24L * Math.Max(0L, 100L + S(p, "map_ultimatum_exterminate_encounter_monsters_required_+%")) / 100), 1, 200)
             : 24;
         // The last round's survivors count towards the wave.
-        if (kind != UltimatumObjective.Kind.Exterminate) count = Math.Max(12, count - live.Run.Living.Count);
-        if (replenish) count = Math.Max(0, 24 - live.Run.Living.Count);
+        if (kind == UltimatumObjective.Kind.Defense) count = Math.Min(DefenseWave, Math.Max(replenish ? 0 : 1, DefenseAlive - live.Run.Living.Count));
+        else if (replenish) count = Math.Max(0, 24 - live.Run.Living.Count);
+        else if (kind != UltimatumObjective.Kind.Exterminate) count = Math.Max(12, count - live.Run.Living.Count);
         for (int i = 0; i < count && !stopped; i++)
         {
             var pool = UltimatumTables.Wave(live.Encounter);
@@ -606,7 +607,7 @@ public sealed partial class UltimatumModule : IModule
         {
             live.Total = spawned.Count;
             live.Run.Spawned(spawned, MakeObjective(p, live, kind, spawned.Count));
-            live.LastTick = AreaTime(p); live.NextRefill = live.LastTick + 2;
+            live.LastTick = AreaTime(p); live.NextRefill = live.LastTick + (kind == UltimatumObjective.Kind.Defense ? DefenseWaveSeconds : 2);
             await ShowAllObjectives(p, live);
         }
         Keep(p, live);
@@ -764,8 +765,9 @@ public sealed partial class UltimatumModule : IModule
                 else if (live.Run.Ready) { await Finish(p, live); changed = true; }
                 else if (live.Run.Objective?.Replenishes == true && now >= live.NextRefill)
                 {
-                    live.NextRefill = now + 2;
-                    if (live.Run.Living.Count <= 12) await BuildWave(p, live, replenish: true);
+                    bool waves = live.Run.Objective.State.Kind == UltimatumObjective.Kind.Defense;
+                    live.NextRefill = now + (waves ? DefenseWaveSeconds : 2);
+                    if (waves || live.Run.Living.Count <= 12) await BuildWave(p, live, replenish: true);
                 }
                 if (!changed && (killed || now >= live.NextProgress))
                 {

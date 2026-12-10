@@ -33,9 +33,10 @@ public sealed partial class UltimatumModule
     static UltimatumObjective.Kind ObjectiveKind(Live live) => live.Run.BossRound ? UltimatumObjective.Kind.Exterminate
         : (UltimatumObjective.Kind)(UltimatumTables.Encounters.FirstOrDefault(e => e.Row == live.Encounter)?.Kind ?? 0);
 
-    /// <summary>Attackers to slay in a defence, more than stand at once: they keep coming. A retail recording's bar (2026-12-10)
-    /// moves about a hundredth a kill; the number itself is server-side: an estimate.</summary>
-    const int DefenseKills = 100;
+    /// <summary>Attackers to slay in a defence, and the waves they come in. In a retail recording (2026-12-10) the bar rests only
+    /// on forty-seconds, a wave fills about 18 of them, and the next comes some 8 seconds later, cleared or not.</summary>
+    const int DefenseKills = 42, DefenseWave = 18, DefenseAlive = 40;
+    const double DefenseWaveSeconds = 8;
 
     static UltimatumObjective MakeObjective(Player p, Live live, UltimatumObjective.Kind kind, int count)
     {

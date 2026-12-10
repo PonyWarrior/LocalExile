@@ -353,7 +353,10 @@ public partial class Program
         try
         {
             WorldOutput.Frame frame;
-            if (player.Closed || player.Connection.WorldOutput.Closed || !player.Paused || !player.Connection.WorldOutput.Started) return;
+            if (player.Closed || player.Connection.WorldOutput.Closed || !player.Connection.WorldOutput.Started) return;
+            // The world may have resumed since the area's records were taken. They are nowhere else by then: dropping them
+            // lost a whole wave's creates, and the client stopped at the first object that named one of them.
+            if (!player.Paused && delta is not { Count: > 0 }) return;
             frame = player.Connection.WorldOutput.TakeFrame();
             var records = FrameRecords(player, frame, delta);
             if (records.Count == 0) return;

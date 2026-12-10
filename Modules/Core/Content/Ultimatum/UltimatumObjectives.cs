@@ -33,18 +33,18 @@ public sealed partial class UltimatumModule
     static UltimatumObjective.Kind ObjectiveKind(Live live) => live.Run.BossRound ? UltimatumObjective.Kind.Exterminate
         : (UltimatumObjective.Kind)(UltimatumTables.Encounters.FirstOrDefault(e => e.Row == live.Encounter)?.Kind ?? 0);
 
-    /// <summary>Attackers to slay in a defence, and the waves they come in. In a retail recording (2026-12-10) the bar rests only
-    /// on forty-seconds, a wave fills about 18 of them, and the next comes some 8 seconds later. Here one that is nearly dead
+    /// <summary>Attackers to slay in a defence, and the waves they come in. In a retail recording (2026-12-10) the bar rested only
+    /// on forty-seconds; the target here is raised at the owner's wish. A wave is about 18, and the next comes some 8 seconds later. Here one that is nearly dead
     /// brings the next at once, so a strong character does not stand waiting.</summary>
-    const int DefenseKills = 42, DefenseWave = 18, DefenseAlive = 40;
+    const int DefenseKills = 60, DefenseWave = 18, DefenseAlive = 40;
     const double DefenseWaveSeconds = 8;
 
     /// <summary>A kill round's monsters come in waves, the next once the last is nearly dead. The sizes are server data: estimates.</summary>
     const int ExterminateKills = 60, ExterminateWave = 15;
     const double ExterminateWaveSeconds = 6, WaveGapSeconds = 2;
 
-    /// <summary>How long a monster rises before it fights or can be hurt: an estimate.</summary>
-    const double EmergeSeconds = .75;
+    /// <summary>How long a new monster cannot be hurt, though it already fights: an estimate.</summary>
+    const double EmergeSeconds = 1.5;
 
     static int KillTarget(Player p) => Math.Clamp((int)(ExterminateKills
         * Math.Max(0L, 100L + S(p, "map_ultimatum_exterminate_encounter_monsters_required_+%")) / 100), 1, 200);
@@ -452,7 +452,7 @@ public sealed partial class UltimatumModule
         var players = Challengers(p, live).Where(peer => peer.PlayerLife > 0 && !InGracePeriod(peer)).ToArray();
         foreach (uint id in live.Run.Living)
         {
-            if (!p.Area.Monsters.TryGetValue(id, out var m) || m.Dead || m.Life == 0 || m.EntranceGrace
+            if (!p.Area.Monsters.TryGetValue(id, out var m) || m.Dead || m.Life == 0
                 || m.Attack is null || now < m.BusyUntil || now < m.FlinchUntil || MonsterActionFactor(m, now) <= 0
                 || live.Contacts.ContainsKey(id)) continue;
             var here = m.Walk.Position(now);

@@ -23,7 +23,6 @@ public static partial class UltimatumTables
     static readonly Dictionary<ushort, RuneConfig> lightningRunes = [];
     public static RuneConfig? LightningRune(ushort hash) => lightningRunes.GetValueOrDefault(hash);
     public static IReadOnlyList<MonsterCatalog.Variety> Monsters { get; private set; } = [];
-    public static IReadOnlyList<MonsterCatalog.Variety> Defenders { get; private set; } = [];
     public sealed record TrialmasterAudioLine(string Id, int Variant, int StreakMin, int StreakMax,
         ushort NpcRow, ushort TextAudioRow, int RoundsMin, int RoundsMax);
     public static IReadOnlyList<TrialmasterAudioLine> TrialmasterAudio { get; private set; } = [];
@@ -48,11 +47,45 @@ public static partial class UltimatumTables
         return mood is null ? null : (mood.NpcRow, mood.TextAudioRow);
     }
 
-    /// <summary>Matching Vaal encounter rows use the implemented Vaal Guard population.</summary>
+    static readonly (string Name, string[] Paths)[] Families =
+    [
+        ("Vaal", ["Guard/", "VaalOverseer/VaalOverseer"]), ("Apes", ["Ape/"]), ("Golems", ["Golem/"]),
+        ("Spooky", ["Wraith/Wraith", "JaguarDemon/JaguarDemon"]),
+    ];
+    static readonly string[] Themes = ["BasicWaves", "TimedSurvivalWaves", "Defense", "Capture"];
+    static readonly Dictionary<byte, IReadOnlyList<MonsterCatalog.Variety>> waves = [];
+
+    /// <summary>The monsters of an encounter row, whose Id names the families: "CaptureApesVaal".</summary>
+    public static IReadOnlyList<MonsterCatalog.Variety> Wave(byte encounter) => waves.GetValueOrDefault(encounter) ?? Monsters;
+
+    static void LoadWaves()
+    {
+        const string root = "Metadata/Monsters/LeagueUltimatum/";
+        string[] excluded = ["Spectre", "AllFlame", "AtlasUber", "Clone", "Ruin", "Enrage", "Image", "Minion"];
+        var families = Families.ToDictionary(f => f.Name, f => ClientTables.TableOrEmpty("MonsterVarieties")
+            .Select(row => row.TextOrNull("Id") ?? "")
+            .Where(id => f.Paths.Any(path => id.StartsWith(root + path, StringComparison.Ordinal))
+                && !excluded.Any(variant => id.Contains(variant, StringComparison.OrdinalIgnoreCase)))
+            .Select(id => global::Game.Monsters.Find(id)).OfType<MonsterCatalog.Variety>().Where(v => v.Supported).ToArray());
+        waves.Clear();
+        foreach (var encounter in Encounters)
+        {
+            if (Themes.FirstOrDefault(t => encounter.Id.StartsWith(t, StringComparison.Ordinal)) is not { } prefix) continue;
+            string theme = encounter.Id[prefix.Length..];
+            var named = new List<MonsterCatalog.Variety>();
+            foreach (var family in Families)
+                if (theme.Contains(family.Name, StringComparison.Ordinal))
+                { theme = theme.Replace(family.Name, ""); named.AddRange(families[family.Name]); }
+            // "VaalWeak" and "Chaos" name what is not known.
+            if (theme.Length == 0 && named.Count > 0) waves[encounter.Row] = named;
+        }
+        Console.WriteLine($"[ultimatum] monsters: {string.Join(", ", families.Select(f => $"{f.Key} {f.Value.Length}"))}; {waves.Count} encounters");
+    }
+
     public static Encounter? PickEncounter(Random rng, Func<string, int> stat)
     {
         string[] names = ["exterminate", "survival", "defense", "conquer"];
-        var pool = Encounters.Where(e => e.Id is "BasicWavesVaal" or "TimedSurvivalWavesVaal" or "DefenseVaal" or "CaptureVaal")
+        var pool = Encounters.Where(e => waves.ContainsKey(e.Row))
             .Select(e => (Encounter: e, Weight: Math.Clamp(100L + stat($"map_ultimatum_{names[e.Kind]}_encounter_chance_+%"), 0, int.MaxValue))).ToArray();
         long total = pool.Sum(e => e.Weight);
         if (total == 0) return null;
@@ -86,7 +119,7 @@ public static partial class UltimatumTables
             if (row.TextOrNull("Id") is { } id && Eligible(id) && global::Game.Monsters.Find(id) is { Supported: true } guard)
                 guards.Add(guard);
         Monsters = guards;
-        Defenders = Monsters;
+        LoadWaves();
         playerBuffs.Clear();
         string[] supported = ["PlayerDebuffRecoveryReduction1", "PlayerDebuffRecoveryReduction2",
             "PlayerDebuffAreaAndProjectileSpeed", "PlayerDebuffBuffsExpireFaster", "PlayerDebuffCooldownSpeed",

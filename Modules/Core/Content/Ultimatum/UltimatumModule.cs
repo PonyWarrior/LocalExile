@@ -571,7 +571,7 @@ public sealed partial class UltimatumModule : IModule
         if (replenish) count = Math.Max(0, 24 - live.Run.Living.Count);
         for (int i = 0; i < count && !stopped; i++)
         {
-            var pool = kind == UltimatumObjective.Kind.Defense ? UltimatumTables.Defenders : UltimatumTables.Monsters;
+            var pool = UltimatumTables.Wave(live.Encounter);
             var variety = live.Run.BossRound ? Monsters.Find(UltimatumTables.Boss) : pool.Count > 0 ? pool[rng.Next(pool.Count)] : null;
             if (variety is not { Supported: true }) break;
             var proposed = (live.X + rng.Next(-30, 31), live.Y + rng.Next(-30, 31));
@@ -936,10 +936,11 @@ public sealed partial class UltimatumModule : IModule
         bool rewarded = active && live.Run.Current is not (UltimatumRun.Stage.Claimed or UltimatumRun.Stage.Failed);
         await channel.Send(InstanceInventories.AddInventory(PreviewInventory, new(66, 44, 2, 4), manager: 1,
             items: rewarded && live.Run.Current != UltimatumRun.Stage.Complete ? [new(1, 0, 0, reward)] : []));
+        // The window shows the first of them, which a retail recording has as the latest.
         // The client's own size for the earned rewards is not known; a two-wide column holds any item.
         var earned = rewarded ? member?.Rewards ?? [] : [];
         await channel.Send(InstanceInventories.AddInventory(EarnedInventory, new(66, 44, (byte)Math.Max(2, earned.Length * 2), 4),
-            manager: 1, items: [.. earned.Select((saved, i) =>
+            manager: 1, items: [.. earned.Reverse().Select((saved, i) =>
                 new InventoryItem((uint)i + 1, (byte)(i * 2), 0, CharacterSaves.FromSaved(saved, ItemsFor(p))))]));
         view.Preview = true;
         p.Instance.ContentState[PreviewKey(p)] = "2";

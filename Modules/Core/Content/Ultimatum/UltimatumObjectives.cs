@@ -41,7 +41,9 @@ public sealed partial class UltimatumModule
     {
         // Duration, capture count and altar life are server calibration, not values exported by the retail server.
         if (kind == UltimatumObjective.Kind.Survival)
-            return new(kind, Math.Clamp(15 * (1 + S(p, "map_ultimatum_survival_encounter_time_+%") / 100d), 1, 3600));
+            // The wiki gives 15 seconds. A retail recording (2026-12-10) has 11.9 in round 7 and 12.8 in round 8, which are
+            // 15 and 16 under the Atlas's 20% reduction; which of its passives were taken is not known: an estimate.
+            return new(kind, Math.Clamp(Math.Max(15, 9 + live.Run.Completed) * (1 + S(p, "map_ultimatum_survival_encounter_time_+%") / 100d), 1, 3600));
         if (kind == UltimatumObjective.Kind.Defense)
         {
             long life = (Monsters.BaseLife(UltimatumTables.Monsters[0], live.Level) ?? 100) * 50L;

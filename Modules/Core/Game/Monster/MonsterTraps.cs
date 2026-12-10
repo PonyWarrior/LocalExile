@@ -113,6 +113,26 @@ public static partial class Game
         }
     }
 
+    /// <summary>The traps a leaving player's connection ticked leave the area with it: nothing else would take them away,
+    /// and a trap shown to whoever enters later, after its owner is gone, stops the client ("Skill parent object did not
+    /// exist").</summary>
+    internal static Task MonsterTrapsLeaving(Player player)
+    {
+        uint[] ids = [.. player.MonsterPlaced.Traps.Keys];
+        player.MonsterPlaced.Traps.Clear();
+        if (ids.Length == 0) return Task.CompletedTask;
+        void Clear(GameArea world)
+        {
+            foreach (uint id in ids) world.Delta.RemoveSharedObject(id, InstanceProtocol.RemoveObject(id), "monster's trap left behind");
+        }
+        var area = player.Area;
+        if (!area.Driven || area.Owned) { Clear(area); return Task.CompletedTask; }
+        foreach (uint id in ids)
+            area.Objects.RecordDirect(id, InstanceProtocol.RemoveObject(id), AreaDelta.Kind.Remove, player);
+        area.Defer(Clear);
+        return Task.CompletedTask;
+    }
+
     /// <summary>Each tick: traps land and arm, leave when their time is up or their owner is gone, and go off when the
     /// player or one of their minions stands within the trigger radius.</summary>
     static async Task MonsterTrapsTick(Player player)

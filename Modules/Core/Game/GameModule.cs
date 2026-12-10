@@ -262,6 +262,7 @@ public sealed class GameModule : IModule, IDisposable
         GameEvents.AreaTick.Add(module.Manifest.Id, MapEnemyAuras.ForArea);
         GameEvents.AreaTick.Add(module.Manifest.Id, MapAmbushes.ForArea);
         GameEvents.PlayerLeaving.Add(module.Manifest.Id, (player, _) => MapAmbushes.Leaving(player));
+        GameEvents.PlayerLeaving.Add(module.Manifest.Id, (player, _) => global::Game.MonsterTrapsLeaving(player));
         module.Lifetime.Own(MapAmbushes.CleanupOnUnload());
         module.Lifetime.Own(MapEnemyAuras.CleanupOnUnload());
         GameEvents.AreaTick.Add(module.Manifest.Id, MapFinalGasp.ForArea);

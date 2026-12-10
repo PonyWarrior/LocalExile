@@ -78,8 +78,8 @@ Leaving or dying during a started trial forfeits that challenger's rewards; surv
 So does staying outside the ring for 4 seconds; the client's own banner is mission timer type 9.
 Clearing the last round pays by itself. Choice stage 4 hides both the window and the offer above the altar.
 In a retail recording (2026-12-10) altar attackers keep coming until "Attackers Slain" fills, the altar starts each round at
-full life, and whoever outlives a round is still there in the next. The kill target (100), ring radius (70 cells) and
-posts round a stone circle (6) are estimates.
+full life, and whoever outlives a round is still there in the next. A stone circle takes 3 seconds and has 8 posts;
+rounds 1 to 3 have two circles, 4 to 6 three. The kill target (100), ring radius (70 cells) and circle radius (30) are estimates.
 
 The native preview is a manager-1 inventory, created before its ruleset binding and altar-wake event.
 Removing an inventory before its first create throws in the client's `0x141d65a40` path.

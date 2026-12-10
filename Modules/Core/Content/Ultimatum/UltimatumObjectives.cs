@@ -49,7 +49,8 @@ public sealed partial class UltimatumModule
             return new(kind, DefenseKills, (uint)life);
         }
         if (kind != UltimatumObjective.Kind.Conquer) return new(kind, count);
-        int circles = Math.Min(4, 1 + live.Run.Completed / 3);
+        // A retail recording (2026-12-10): two circles in rounds 1 to 3, three in 4 to 6. Later rounds go on from that: UNVERIFIED.
+        int circles = Math.Min(5, 2 + live.Run.Completed / 3);
         var cells = new List<UltimatumObjective.Circle>();
         double circleRadius = Math.Clamp(CircleBaseRadius * (1 + S(p, "map_ultimatum_conquer_encounter_radius_+%") / 100d), 1, 60);
         // Each round rolls new places: the whole circle inside the ring, clear of the others, and on open ground.
@@ -68,7 +69,8 @@ public sealed partial class UltimatumModule
                 : (live.X, live.Y, 0);
             cells.Add(new(at.X, at.Y));
         }
-        return new(kind, 5, circleRadius: circleRadius,
+        // The same recording's bar takes 3 seconds a circle.
+        return new(kind, 3, circleRadius: circleRadius,
             circles: [.. cells]);
     }
 
@@ -209,7 +211,7 @@ public sealed partial class UltimatumModule
         {
             live.Runes = [.. Enumerable.Range(0, count * (1 + art)).Select(_ => p.TakeObjectId())]; Keep(p, live);
         }
-        float scale = (float)(objective.State.CircleRadius / CircleBaseRadius), ringScale = (float)(objective.State.CircleRadius / CircleRingRadius);
+        float scale = (float)(objective.State.CircleRadius / RuneModelRadius), ringScale = (float)(objective.State.CircleRadius / CircleRingRadius);
         double now = AreaTime(p);
         for (int i = 0; i < count; i++)
         {
@@ -276,17 +278,20 @@ public sealed partial class UltimatumModule
         }
     }
 
-    /// <summary>MiscAnimated UltimatumCaptureRuneRing and UltimatumCaptureRuneEdgePoint. How many posts stand round a
-    /// circle is server-side: UNVERIFIED.</summary>
+    /// <summary>MiscAnimated UltimatumCaptureRuneRing and UltimatumCaptureRuneEdgePoint. A retail
+    /// recording shows eight posts.</summary>
     const string CircleRingModel = "Metadata/Effects/Spells/monsters_effects/League_Ultimatum/mechanics/koh_altar_zone01.ao",
         CirclePostModel = "Metadata/Effects/Spells/monsters_effects/League_Ultimatum/mechanics/koh_altar01.ao";
-    const int CirclePosts = 6;
+    const int CirclePosts = 8;
     /// <summary>Shorter than the models' 1 s fade_out: at its end they delete themselves on the client.</summary>
     const double CircleFadeSeconds = .6;
     /// <summary>Cells the models span at scale 1: koh_zone.ao draws its 100-unit ring mesh at 2.525 and koh_altar_zone01.ao
-    /// its own over 125 units (MiscAnimated), with 250 / 23 units per cell. The circle itself takes the first, the capture rune's own
-    /// size; a retail video's ring measures about 25 cells against its posts.</summary>
-    const double CircleBaseRadius = 252.5 * 23 / 250, CircleRingRadius = 125 * 23 / 250d;
+    /// its own over 125 units (MiscAnimated), with 250 / 23 units per cell. </summary>
+    const double RuneModelRadius = 252.5 * 23 / 250, CircleRingRadius = 125 * 23 / 250d;
+
+    /// <summary>A circle's radius in cells: two retail recordings measure about 30 and 34 against the player's life bar, the second
+    /// what the Atlas's 15% makes of 30. An estimate.</summary>
+    const double CircleBaseRadius = 30;
 
     /// <summary>The red ring an Ultimatum outside its own arena is fought in: MiscAnimated UltimatumChallengeRangeIndicator,
     /// drawn over 1090 units at scale 1.</summary>

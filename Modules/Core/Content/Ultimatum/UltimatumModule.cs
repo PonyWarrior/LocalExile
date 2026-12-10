@@ -59,7 +59,9 @@ public sealed partial class UltimatumModule : IModule
         public readonly List<DaemonCast> DaemonCasts = [.. saved.DaemonCasts ?? []];
         public readonly List<BladeGround> BladeBlood = [.. saved.BladeBlood ?? []];
         public readonly Dictionary<uint, double> Births = saved.Births ?? [];
-        public double NextEscalation;
+        public double NextEscalation, NextLootSave;
+        public List<HeldItem>? Loot;
+        public bool LootChanged;
         TrialmasterFight? fight;
         public TrialmasterFight Fight => Volatile.Read(ref fight)
             ?? LazyInitializer.EnsureInitialized(ref fight, () => new TrialmasterFight((X, Y), Level, Snapshot.Boss, this));
@@ -112,6 +114,7 @@ public sealed partial class UltimatumModule : IModule
             foreach (var entry in views) ClearPlayerEffects(entry.Key);
             foreach (var entry in runs)
             {
+                SaveLoot(entry.Key, entry.Value);
                 if (InGame.Keys.FirstOrDefault(p => ReferenceEquals(p.Instance, entry.Key) && !p.Closed) is { } peer)
                 {
                     ClearEnemyAuras(peer, entry.Value); ClearTotemEffects(peer, entry.Value); ClearDaemonEffects(peer);
@@ -153,6 +156,7 @@ public sealed partial class UltimatumModule : IModule
         GameEvents.NpcUsesLeagueFlags.Add(id, (_, npc) => npc.Id == UltimatumTables.Trialmaster);
         GameEvents.ObjectUse.Add(id, TakeBossCurrency);
         GameEvents.MonsterKilled.Add(id, Killed);
+        GameEvents.Drops.Add(id, HoldLoot);
         GameEvents.HitReceived.Add(id, ReceiveRuin);
         GameEvents.Packet(InstanceUltimatum.ChoiceId).Add(id, Choose);
         GameEvents.Packet(SceneEnteredId).Add(id, SceneEntered);
@@ -572,13 +576,15 @@ public sealed partial class UltimatumModule : IModule
         else if (kind == UltimatumObjective.Kind.Defense) count = Math.Min(DefenseWave, Math.Max(replenish ? 0 : 1, DefenseAlive - live.Run.Living.Count));
         else if (replenish) count = Math.Max(0, 24 - live.Run.Living.Count);
         else count = Math.Max(12, count - live.Run.Living.Count);
+        // Anywhere in the ring that can be walked to.
+        List<(int, int)> places = live.Run.BossRound ? [] : [.. CircleSpots(p, live, 3).Where(s => s.Open >= .9).Select(s => (s.X, s.Y))];
         for (int i = 0; i < count && !stopped; i++)
         {
             var pool = UltimatumTables.Wave(live.Encounter);
             var variety = live.Run.BossRound ? Monsters.Find(UltimatumTables.Boss) : pool.Count > 0 ? pool[rng.Next(pool.Count)] : null;
             if (variety is not { Supported: true }) break;
-            var proposed = (live.X + rng.Next(-30, 31), live.Y + rng.Next(-30, 31));
-            var at = p.Layout.Near(proposed);
+            var at = live.Run.BossRound || places.Count == 0 ? p.Layout.Near((live.X + rng.Next(-30, 31), live.Y + rng.Next(-30, 31)))
+                : places[rng.Next(places.Count)];
             if (Distance(at, (live.X, live.Y)) > Radius(p, live) || !p.Layout.WalkableFor(at.Item1, at.Item2, Math.Clamp(variety.ObjectSize - 1, 0, 4))) continue;
             var rarity = live.Run.BossRound ? MonsterRarity.Unique : i % 8 == 0 ? MonsterRarity.Rare : MonsterRarity.Normal;
             var rareMods = rarity == MonsterRarity.Rare
@@ -660,6 +666,7 @@ public sealed partial class UltimatumModule : IModule
     {
         if (Of(p) is not { } live) return;
         await SweepCorpses(p, live);
+        await TickLoot(p, live);
         await TickStage(p, live);
     }
 

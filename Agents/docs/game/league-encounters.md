@@ -76,7 +76,7 @@ The NPC's native `in_area` state shows choices, hides him during combat and rest
 Confirmed `0x016b` choices start a wave; `0x016a` takes rewards from completed rounds once.
 Leaving or dying during a started trial forfeits that challenger's rewards; survivors continue the shared trial.
 So does staying outside the ring for 4 seconds; the client's own banner is mission timer type 9.
-Clearing the last round pays by itself. Choice stage 4 hides both the window and the offer above the altar.
+Monsters' items wait for the end of the trial, won or lost, and fall round the altar. Clearing the last round pays by itself. Choice stage 4 hides both the window and the offer above the altar.
 In a retail recording (2026-12-10) altar attackers keep coming until "Attackers Slain" fills, the altar starts each round at
 full life, and whoever outlives a round is still there in the next. A stone circle takes 3 seconds and has 8 posts;
 rounds 1 to 3 have two circles, 4 to 6 three. A defence takes 42 kills, in waves of about 18 some 8

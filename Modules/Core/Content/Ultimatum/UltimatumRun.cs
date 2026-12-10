@@ -38,6 +38,14 @@ public sealed class UltimatumRun
         return true;
     }
 
+    /// <summary>An Inscribed Ultimatum's one round, with the modifiers its item names.</summary>
+    public bool OpenInscribed(IEnumerable<ushort> modifiers)
+    {
+        if (Current != Stage.Waiting) return false;
+        active.AddRange(modifiers); Current = Stage.Building;
+        return true;
+    }
+
     void OfferRound(byte encounter, bool faridun) => offered.AddRange(UltimatumTables.Offers(active, Seed, Completed,
         BossRound ? UltimatumTables.BossEncounter : encounter, faridun));
 

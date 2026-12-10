@@ -44,6 +44,7 @@ public sealed partial class UltimatumModule : IModule
         public readonly SemaphoreSlim Gate = new(1);
         public UltimatumRun Run = run;
         public readonly ArenaOrigin? Arena = saved.Arena;
+        public InscribedTrial? Trial = saved.Inscribed;
         public double ArenaStart, ArenaReturn;
         public bool Returning;
         public UltimatumParty Party = saved.Party is { } party ? UltimatumParty.Restore(party)!
@@ -98,7 +99,8 @@ public sealed partial class UltimatumModule : IModule
         Totem[]? Totems = null, TotemEffect[]? TotemEffects = null, Daemon[]? Daemons = null,
         Dictionary<ushort, double>? DaemonNext = null, uint[]? Raised = null,
         DaemonCast[]? DaemonCasts = null, BladeGround[]? BladeBlood = null, Dictionary<uint, double>? Births = null,
-        TrialmasterState? Boss = null, ArenaOrigin? Arena = null, uint Ring = 0, int RingRadius = 0);
+        TrialmasterState? Boss = null, ArenaOrigin? Arena = null, uint Ring = 0, int RingRadius = 0,
+        InscribedTrial? Inscribed = null);
     sealed class Cleanup(Action action) : IDisposable { public void Dispose() => action(); }
 
     public void Load(IModuleContext module)
@@ -133,9 +135,12 @@ public sealed partial class UltimatumModule : IModule
         GameEvents.AreaTick.Add(id, GameEvents.InArea(StandaloneTrialmasterArea, TickStandaloneTrialmaster));
         GameEvents.AreaPopulated.Add(id, area => Place(module, area));
         // The choice window joins the ruleset's listeners while the scene loads (0x14068c5a1): one attached later leaves it empty.
-        GameEvents.AreaRuleset.Add(id, p => p.Layout.Id == TrialArena || p.Instance.ContentState.ContainsKey(StateKey)
+        GameEvents.AreaRuleset.Add(id, p => p.Layout.Id == TrialArena || Inscribed(p) || p.Instance.ContentState.ContainsKey(StateKey)
             || CanPlace(p) && Rolls(p, AreaPopulation.PopulationSeed(p.Layout.Hash, p.Seed)) ? (InstanceUltimatum.RulesetRow, null) : null);
         GameEvents.PlayerEntered.Add(id, Enter);
+        GameEvents.AreaHeader.Add(id, InscribedHeader);
+        GameEvents.InventoryRefusal.Add(id, (p, row, _) => SacrificeRefusal(p, row));
+        GameEvents.MapOpening.Add(id, OpenInscribed);
         // The paused driver calls outside the area's frame, which alone may change the area's state or its clock.
         GameEvents.PausedTick.Add(id, p => p.Frames.Run(async () =>
         {
@@ -150,7 +155,7 @@ public sealed partial class UltimatumModule : IModule
             finally { fight.Gate.Release(); }
         }));
         // The first player frame can bind its tick before population has placed the trial.
-        GameEvents.AreaTick.Add(id, p => p.Layout.Id == TrialArena || p.Instance.ContentState.ContainsKey(StateKey) || CanPlace(p)
+        GameEvents.AreaTick.Add(id, p => p.Layout.Id == TrialArena || Inscribed(p) || p.Instance.ContentState.ContainsKey(StateKey) || CanPlace(p)
             ? (player, _) => Tick(player) : null);
         GameEvents.NpcTalk.Add(id, Talk);
         GameEvents.NpcUsesLeagueFlags.Add(id, (_, npc) => npc.Id == UltimatumTables.Trialmaster);
@@ -174,6 +179,7 @@ public sealed partial class UltimatumModule : IModule
         GameEvents.PlayerDied.Add(id, (p, _) => Fail(p, deferIfBusy: true));
         GameEvents.PlayerLeaving.Add(id, async (p, _) =>
         {
+            ReturnSacrifice(p);
             ClearPlayerEffects(p); visibleTimeStopMarkers.Remove(p);
             await ClearGroundRecipient(p); await Fail(p);
             await LeaveStandaloneTrialmaster(p);
@@ -325,7 +331,7 @@ public sealed partial class UltimatumModule : IModule
     async Task Place(IModuleContext module, AreaPopulated area)
     {
         var p = area.Player;
-        if (stopped || Of(p) is not null || !CanPlace(p) || !Rolls(p, area.Seed)) return;
+        if (stopped || Inscribed(p) || Of(p) is not null || !CanPlace(p) || !Rolls(p, area.Seed)) return;
         var rng = new Random(area.Seed ^ 0x554c5449);
         if (Npcs.Find(UltimatumTables.Trialmaster) is not { Supported: true }
             || UltimatumTables.Monsters.Count == 0 || UltimatumTables.MonsterChoices.Count < 3) return;
@@ -347,7 +353,7 @@ public sealed partial class UltimatumModule : IModule
         var saved = new Kept(live.Owner, live.X, live.Y, live.Level, live.Encounter, live.Total, live.Preview,
             live.Run.Save(), [.. live.Members.Keys], live.Altar, live.Runes, live.Party.Save(), [.. live.Hazards],
             new(live.EffectsAt), live.Decision.Remaining, [.. live.Totems], [.. live.TotemEffects], [.. live.Daemons], new(live.DaemonNext), [.. live.Raised],
-            [.. live.DaemonCasts], [.. live.BladeBlood], new(live.Births), live.Boss, live.Arena, live.Ring, live.RingRadius);
+            [.. live.DaemonCasts], [.. live.BladeBlood], new(live.Births), live.Boss, live.Arena, live.Ring, live.RingRadius, live.Trial);
         p.Instance.ContentState[StateKey] = JsonSerializer.Serialize(saved);
         live.Snapshot = saved;
     }
@@ -355,6 +361,7 @@ public sealed partial class UltimatumModule : IModule
     async Task Enter(Player p)
     {
         if (p.Layout.Id == TrialArena) { await EnterArena(p); return; }
+        if (Inscribed(p)) PlaceInscribed(p);
         if (Of(p) is not { } live)
         {
             if (p.Layout.Id == StandaloneTrialmasterArea) await EnterStandaloneTrialmaster(p);
@@ -468,6 +475,11 @@ public sealed partial class UltimatumModule : IModule
             var view = views.GetValue(p, _ => new());
             if (view.Npc == 0) lock (p.Npcs) view.Npc = p.Npcs.FirstOrDefault(e => e.Value.Npc.Id == UltimatumTables.Trialmaster).Key;
             if (stopped || p.PlayerLife == 0 || view.Npc == 0) return true;
+            if (live.Trial is not null && live.Run.Current == UltimatumRun.Stage.Waiting)
+            {
+                if (view.Offered) await BeginInscribed(p, live, choice);
+                return true;
+            }
             if (live.Run.Current == UltimatumRun.Stage.Waiting && !await Begin(p, live, view, choice)) return true;
             if (!Active(p, live)) return true;
             if (choice.Index == 255 && choice.Confirmed)
@@ -475,6 +487,7 @@ public sealed partial class UltimatumModule : IModule
                 bool early = live.Run.Current == UltimatumRun.Stage.Choosing && live.Run.Completed > 0;
                 if (live.Run.Current is not (UltimatumRun.Stage.Choosing or UltimatumRun.Stage.Complete)
                     || live.Party.Withdraw(CharacterName(p)) is not { } rewards) return true;
+                if (live.Trial is { } trial) rewards = Owner(p, live) ? trial.Payout ?? [] : [];
                 bool over = !live.Party.Any;
                 if (over) live.Run.Claim();
                 // The claim is committed before any network await; a replay cannot create another reward.
@@ -576,7 +589,7 @@ public sealed partial class UltimatumModule : IModule
         if (live.Run.BossRound) { }
         else if (kind == UltimatumObjective.Kind.Exterminate)
             count = Math.Min(ExterminateWave, replenish ? live.Run.Objective!.Unsent(live.Run.Living.Count)
-                : Math.Max(1, KillTarget(p) - live.Run.Living.Count));
+                : Math.Max(1, KillTarget(p, live) - live.Run.Living.Count));
         else if (kind == UltimatumObjective.Kind.Defense) count = Math.Min(DefenseWave, Math.Max(replenish ? 0 : 1, DefenseAlive - live.Run.Living.Count));
         else if (replenish) count = Math.Max(0, 24 - live.Run.Living.Count);
         else count = Math.Max(12, count - live.Run.Living.Count);
@@ -618,7 +631,7 @@ public sealed partial class UltimatumModule : IModule
         else
         {
             live.Total = spawned.Count;
-            live.Run.Spawned(spawned, MakeObjective(p, live, kind, live.Run.BossRound ? spawned.Count : KillTarget(p)));
+            live.Run.Spawned(spawned, MakeObjective(p, live, kind, live.Run.BossRound ? spawned.Count : KillTarget(p, live)));
             live.LastTick = AreaTime(p); live.NextRefill = live.LastTick + WaveSeconds(kind);
             await ShowAllObjectives(p, live);
         }
@@ -662,7 +675,7 @@ public sealed partial class UltimatumModule : IModule
         return new(mods, [], new(stats));
     }
 
-    static int Radius(Player p, Live live) => Math.Clamp(70 + S(p, "map_ultimatum_encounter_radius_+%_per_round") * live.Run.Completed * 70 / 100, 20, 150);
+    static int Radius(Player p, Live live) => live.Trial is not null ? InscribedRadius : Math.Clamp(70 + S(p, "map_ultimatum_encounter_radius_+%_per_round") * live.Run.Completed * 70 / 100, 20, 150);
 
     static double Distance((int X, int Y) a, (int X, int Y) b) => Math.Sqrt((double)(a.X - b.X) * (a.X - b.X) + (double)(a.Y - b.Y) * (a.Y - b.Y));
 
@@ -742,7 +755,7 @@ public sealed partial class UltimatumModule : IModule
                 // BuildWave sets LastTick for a new round. A restored fight must reclaim its player buffs.
                 await PlayerEffects(peer, live);
                 string name = CharacterName(peer);
-                if (live.Arena is not null || Distance(peer.Walk.Position(now), (live.X, live.Y)) <= Radius(p, live))
+                if (live.Arena is not null || live.Trial is not null || Distance(peer.Walk.Position(now), (live.X, live.Y)) <= Radius(p, live))
                 {
                     if (live.Outside.Remove(name)) await ReturnToRing(peer, 0);
                 }
@@ -957,6 +970,8 @@ public sealed partial class UltimatumModule : IModule
         var reward = offer && FirstReward(p, live) is { } first ? first
             : CharacterSaves.FromSaved(member?.Preview ?? live.Preview, ItemsFor(p));
         bool rewarded = active && live.Run.Current is not (UltimatumRun.Stage.Claimed or UltimatumRun.Stage.Failed);
+        if (live.Trial is null)
+        {
         await channel.Send(InstanceInventories.AddInventory(PreviewInventory, new(66, 44, 2, 4), manager: 1,
             items: rewarded && live.Run.Current != UltimatumRun.Stage.Complete ? [new(1, 0, 0, reward)] : []));
         // The window shows the first of them, which a retail recording has as the latest.
@@ -969,6 +984,7 @@ public sealed partial class UltimatumModule : IModule
         p.Instance.ContentState[PreviewKey(p)] = view.Earned == EarnedInventory ? "2" : "3";
         await channel.Send(InstanceUltimatum.RewardInventory(PreviewInventory));
         if (rewarded) await channel.Send(InstanceUltimatum.Progress(PreviewInventory, view.Earned));
+        }
         await WakeAltar(p, live);
         uint stage = live.Run.Current switch
         {
@@ -987,8 +1003,8 @@ public sealed partial class UltimatumModule : IModule
         await channel.Send(InstanceUltimatum.Choices(stage, remaining, Voters(live), Finished(live), Rounds(live),
             // Not a pause: the window then names "Defeat the Trialmaster" (0x140694568).
             live.Run.BossRound, NoPick,
-            UltimatumTables.WireRows(live.Run.Active),
-            active ? UltimatumTables.WireRows(offer ? FirstOffers(p, live) : live.Run.Offered) : []));
+            UltimatumTables.WireRows(ShownModifiers(live)),
+            active && live.Trial is null ? UltimatumTables.WireRows(offer ? FirstOffers(p, live) : live.Run.Offered) : []));
         await channel.Send(InstanceUltimatum.Votes([.. Challengers(p, live).Select(peer =>
             (peer.Id, live.Party.Find(CharacterName(peer))?.Vote ?? (byte)255))]));
         await Progress(p, live);

@@ -149,6 +149,13 @@ and unexported reach, boss rotation/contact geometry and six-second frozen seque
 The retail server's complete population, targeting and reward curves are not exported by the client.
 PR evidence distinguishes retained-state fixtures from normal visible play.
 
+Inscribed Ultimatum (`UltimatumInscribed.cs`): the map device's item sets the arena's level and the reward row's
+`TrialMods`, and travels in the opening's `ContentData`. S>C 0x1d extra data, first flags byte bit 1, carries the trial
+(0x141eccca0: u8 level, u8 unknown, u16 encounter, u16 reward, u8 count, u16 modifiers, then u32 for cards or two u32 for
+uniques); the client's choice window becomes the sacrifice's only with it. The slot is Inventories row 66. Accepting sends
+0x16b index 0, confirmed. UNVERIFIED: the second byte, the round's length (twice an ordinary round, five circles; the
+wiki says one continuous wave), and the whole flow in game.
+
 ## Abyss
 
 From two official captures (a level 61 and a level 45 area, 72 crack creates). The pieces stand on a lattice of 125 world

@@ -46,8 +46,10 @@ public sealed partial class UltimatumModule
     /// <summary>How long a new monster cannot be hurt, though it already fights: an estimate.</summary>
     const double EmergeSeconds = 1.5;
 
-    static int KillTarget(Player p) => Math.Clamp((int)(ExterminateKills
+    static int KillTarget(Player p, Live live) => Math.Clamp((int)(ExterminateKills * Length(live)
         * Math.Max(0L, 100L + S(p, "map_ultimatum_exterminate_encounter_monsters_required_+%")) / 100), 1, 200);
+
+    static int Length(Live live) => live.Trial is null ? 1 : InscribedLength;
 
     static double WaveSeconds(UltimatumObjective.Kind kind) => kind switch
     {
@@ -82,16 +84,16 @@ public sealed partial class UltimatumModule
         if (kind == UltimatumObjective.Kind.Survival)
             // The wiki gives 15 seconds. A retail recording (2026-12-10) has 11.9 in round 7 and 12.8 in round 8, which are
             // 15 and 16 under the Atlas's 20% reduction; which of its passives were taken is not known: an estimate.
-            return new(kind, Math.Clamp(Math.Max(15, 9 + live.Run.Completed) * (1 + S(p, "map_ultimatum_survival_encounter_time_+%") / 100d), 1, 3600));
+            return new(kind, Math.Clamp(Math.Max(15, 9 + live.Run.Completed) * Length(live) * (1 + S(p, "map_ultimatum_survival_encounter_time_+%") / 100d), 1, 3600));
         if (kind == UltimatumObjective.Kind.Defense)
         {
             long life = (Monsters.BaseLife(UltimatumTables.Monsters[0], live.Level) ?? 100) * 50L;
             life = Math.Clamp(life * Math.Max(1L, 100L + S(p, "map_ultimatum_defense_encounter_altar_life_+%")) / 100, 1, int.MaxValue);
-            return new(kind, DefenseKills, (uint)life);
+            return new(kind, DefenseKills * Length(live), (uint)life);
         }
         if (kind != UltimatumObjective.Kind.Conquer) return new(kind, count);
         // A retail recording (2026-12-10): two circles in rounds 1 to 3, three in 4 to 6. Later rounds go on from that: UNVERIFIED.
-        int circles = Math.Min(5, 2 + live.Run.Completed / 3);
+        int circles = live.Trial is not null ? InscribedCircles : Math.Min(5, 2 + live.Run.Completed / 3);
         var cells = new List<UltimatumObjective.Circle>();
         double circleRadius = Math.Clamp(CircleBaseRadius * (1 + S(p, "map_ultimatum_conquer_encounter_radius_+%") / 100d), 1, 60);
         // Each round rolls new places: the whole circle inside the ring, clear of the others, and on open ground.
@@ -343,7 +345,7 @@ public sealed partial class UltimatumModule
 
     async Task ShowRing(Player p, Live live, View view)
     {
-        bool shown = live.Arena is null && (live.Run.Current is UltimatumRun.Stage.Building or UltimatumRun.Stage.Fighting
+        bool shown = live.Arena is null && live.Trial is null && (live.Run.Current is UltimatumRun.Stage.Building or UltimatumRun.Stage.Fighting
             || live.Run.Current == UltimatumRun.Stage.Choosing && live.Run.Completed > 0);
         int radius = shown ? Radius(p, live) : 0;
         if (live.RingRadius != radius)

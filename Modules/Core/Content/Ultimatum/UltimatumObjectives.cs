@@ -44,7 +44,7 @@ public sealed partial class UltimatumModule
     const double ExterminateWaveSeconds = 6, WaveGapSeconds = 2;
 
     /// <summary>How long a new monster cannot be hurt, though it already fights: an estimate.</summary>
-    const double EmergeSeconds = 1.1;
+    const double EmergeSeconds = 0.9;
 
     static int KillTarget(Player p, Live live) => Math.Clamp((int)(ExterminateKills * Length(live)
         * Math.Max(0L, 100L + S(p, "map_ultimatum_exterminate_encounter_monsters_required_+%")) / 100), 1, 200);

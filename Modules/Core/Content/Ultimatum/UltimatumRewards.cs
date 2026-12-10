@@ -320,6 +320,10 @@ public sealed partial class UltimatumModule
     // the wiki give no weights; T0 is one in 5000 by choice.
     static readonly int[] InscribedTierWeights = [2525, 1515, 707, 252, 1];
 
+    // The prizes rolled before the tier, out of 15000 Inscribed Ultimatums: a mirrored copy (1 in 5000), a unique as rare as
+    // Headhunter (1 in 1500), four or eight Divine Orbs (1 in 500). Server calibration too.
+    const int PrizeRolls = 15000, MirrorPrizes = 3, ChasePrizes = 10, DivinePrizes = 30;
+
     public static Item? CreateInscribedReward(Player p, byte level, Random rng)
     {
         var items = ItemsFor(p);
@@ -330,9 +334,15 @@ public sealed partial class UltimatumModule
                 && r.Int("RewardType") is >= 1 and <= 4 && r.Ints("TrialMods").Length > 0)
             .GroupBy(r => r.Ints("TrialMods")[0]).OrderBy(g => g.Key).Take(highest + 1).ToArray();
         if (tiers.Length == 0 || UltimatumTables.PickEncounter(rng, _ => 0) is not { } encounter) return null;
+        static bool Divines(ClientRow r) => r.Text("Id") is "CurrencyDivine4" or "CurrencyDivine8";
+        int prize = rng.Next(PrizeRolls);
+        bool chase = prize is >= MirrorPrizes and < MirrorPrizes + ChasePrizes && highest == 4;
+        ClientRow[] prizes = prize < MirrorPrizes ? [.. tiers.SelectMany(g => g).Where(r => r.Int("RewardType") == 3)]
+            : chase ? [.. tiers[^1].Where(r => r.Int("RewardType") == 4)]
+            : prize is >= MirrorPrizes + ChasePrizes and < MirrorPrizes + ChasePrizes + DivinePrizes ? [.. tiers.SelectMany(g => g).Where(Divines)] : [];
         int tier = 0, tierPick = rng.Next(InscribedTierWeights.Take(tiers.Length).Sum());
         while ((tierPick -= InscribedTierWeights[tier]) >= 0) tier++;
-        var types = tiers[tier].GroupBy(r => r.Int("RewardType")).Select(g => (Rows: g.ToArray(), Weight: Math.Max(0, 100 + (g.Key switch
+        var types = (prizes.Length > 0 ? prizes : tiers[tier].Where(r => r.Int("RewardType") != 3 && !Divines(r))).GroupBy(r => r.Int("RewardType")).Select(g => (Rows: g.ToArray(), Weight: Math.Max(0, 100 + (g.Key switch
         {
             1 => S(p, "map_inscribed_ultimatum_reward_currency_items_chance_+%"),
             2 => S(p, "map_inscribed_ultimatum_reward_divination_cards_chance_+%"),
@@ -355,9 +365,14 @@ public sealed partial class UltimatumModule
         {
             var uniques = UniquesFor(p).All.Where(u => !u.EncounterOnly && UniquesFor(p).NameWord(u) is not null
                 && items.Find(u.BaseTypeId) is { Supported: true } baseType && baseType.DropLevel <= level).ToArray();
-            if (uniques.Length < 2) return null;
+            double chaseWeight = DropsFor(p).UniqueWeight("Headhunter");
+            bool Chase(UniqueCatalog.Definition u) => u.Name is "Mageblood" or "Headhunter"
+                || !u.Name.StartsWith("Replica ", StringComparison.Ordinal) && DropsFor(p).UniqueWeight(u.Name) is > 0 and var weight && weight <= chaseWeight;
+            var results = uniques.Where(u => Chase(u) == chase).ToArray();
+            uniques = [.. uniques.Where(u => !Chase(u))];
+            if (uniques.Length < 2 || results.Length == 0) return null;
             sacrifice = UniquesFor(p).NameWord(uniques[rng.Next(uniques.Length)])!.Value;
-            result = UniquesFor(p).NameWord(uniques[rng.Next(uniques.Length)])!.Value;
+            result = UniquesFor(p).NameWord(results[rng.Next(results.Length)])!.Value;
         }
         var modifiers = new List<ushort>();
         for (int i = 0; i < Math.Clamp(level / 15, 1, 6); i++)

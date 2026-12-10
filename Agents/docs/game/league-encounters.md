@@ -84,6 +84,19 @@ seconds apart. A kill round takes 60 in waves of 15. The wave
 sizes, ring radius (70 cells) and circle radius (30) are estimates.
 An encounter row's Id names its monsters (Vaal, Apes, Golems, Spooky). When survival monsters enrage, and by how much, is an estimate.
 
+A retail 3.30 packet capture (2026-12-10, one failed altar defence; ids mapped to ours as in each item) shows the talk and choice flow:
+- Clicking the Trialmaster sends no message naming him, only the walk-and-use moves. The server answers with the wake-zone
+  message (3.30 0x01b6 = our 0x1a9, NPC and player ids). About 2.7 s later it sends his voice line (0x01d4 = our 0x1c7,
+  NPCs row 505, last-but-one byte 1) and his `in_area` state 1.
+- His `in_area` is 0 until the click, 1 after it, 2 with the talking state set for about 8 s while choosing,
+  3 in a round, 4 when the trial fails and 5 just before he and the altar are removed (about 4.8 s after the failure).
+- Choice stage (3.30 0x0178 = our 0x16f): 0 from area entry with the first three offers already filled,
+  through the first decision, so the first offer is not the window. It is 1 in a round, 2 choosing between rounds and 4 failed.
+  Retail never sends a stage at the click.
+- A pick is 3.30 C→S 0x0174 = our 0x16b `<offered index> <confirm> 00`. The third byte is new in 3.30. A pick is `<i> 00`
+  then `<i> 01`, and each round adds row `<i>` of that round's offered vector to the active list. The round starts
+  50-65 ms after the confirm: stage 1, the NPC's voice line, the altar state and `in_area` 3.
+
 The native preview is a manager-1 inventory, created before its ruleset binding and altar-wake event.
 Removing an inventory before its first create throws in the client's `0x141d65a40` path.
 Modifier vectors carry raw little-endian zero-based `UltimatumModifiers` rows after big-endian counts.

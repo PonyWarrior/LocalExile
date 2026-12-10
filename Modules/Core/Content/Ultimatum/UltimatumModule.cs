@@ -674,6 +674,12 @@ public sealed partial class UltimatumModule : IModule
                     stats[Stat.BaseResistAllElementsPct] = stats.GetValueOrDefault(Stat.BaseResistAllElementsPct) + rolled.Values[i];
             }
         }
+        if (!live.Run.BossRound)
+        {
+            stats[Stat.AttackSpeedPlusPct] = stats.GetValueOrDefault(Stat.AttackSpeedPlusPct) + WaveActionSpeed;
+            stats[Stat.BaseCastSpeedPlusPct] = stats.GetValueOrDefault(Stat.BaseCastSpeedPlusPct) + WaveActionSpeed;
+            stats[Stat.BaseMovementVelocityPlusPct] = stats.GetValueOrDefault(Stat.BaseMovementVelocityPlusPct) + WaveWalkSpeed;
+        }
         stats[Stat.MonsterSlainExperiencePlusPct] = S(p, "map_ultimatum_monster_experience_+%");
         return new(mods, [], new(stats));
     }

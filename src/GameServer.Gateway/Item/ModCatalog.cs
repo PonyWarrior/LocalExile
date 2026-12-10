@@ -117,6 +117,8 @@ public sealed class ModCatalog
         public IReadOnlyList<(string Tag, int Weight)> SpawnWeights { get; init; } = [];
         public IReadOnlyList<(string Tag, int Weight)> GenerationWeights { get; init; } = [];
         public bool EssenceOnly { get; init; }
+        /// <summary>Mods.dat HASH32: what a stolen modifier's buff carries (retail stolen_mods_buff list).</summary>
+        public uint Hash32 { get; init; }
         /// <summary>ModType.dat's Name for ModTypeKey: the Harvest conversion groups (ColdResistance, FireDamage …).</summary>
         public string ModType { get; init; } = "";
         public IReadOnlySet<string> Tags { get; init; } = new HashSet<string>();
@@ -348,6 +350,7 @@ public sealed class ModCatalog
                     : Weights(r, "SpawnWeight_TagsKeys", "SpawnWeight_Values"),
                 GenerationWeights = Weights(r, "GenerationWeight_TagsKeys", "GenerationWeight_Values"),
                 EssenceOnly = r.Bool("IsEssenceOnlyModifier"),
+                Hash32 = r.UInt("HASH32"),
                 Unscalable = r.BoolOrNull("IsUnscalable") == true,
                 ModType = r.IntOrNull("ModTypeKey") is int mt && mt >= 0 && mt < modTypes.Count ? modTypes[mt] : "",
                 BuffTemplate = r.IntOrNull("BuffTemplate1"),

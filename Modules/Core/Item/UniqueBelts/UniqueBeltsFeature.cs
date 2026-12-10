@@ -67,6 +67,13 @@ static class UniqueBeltsFeature
         public ushort Buff;
     }
     static readonly RuleTable<Player, MagicStolen> Magic = new();
+    /// <summary>The Tags of the player's stolen_mods_buff instances in an area, one per stolen modifier.</summary>
+    sealed class StolenShownState
+    {
+        public GameArea? Area;
+        public readonly HashSet<ushort> Tags = [];
+    }
+    static readonly RuleTable<Player, StolenShownState> StolenShown = new();
 
     /// <summary>Daemon/aura-backed rare/magic monster mods stolen by the player, with their expiration times,
     /// active client buff/visual state, and enemy aura targets.</summary>
@@ -613,7 +620,7 @@ static class UniqueBeltsFeature
             player.Area.Life.Changed(player);
             if (rare)
             {
-                Update(ref player.StolenModsBuff, StolenMods.BuffRow, belt);
+                ShowStolen(belt);
                 Update(ref player.InspiredLearningBuff, StolenMods.InspiredLearningBuffRow, jewel);
             }
             if (magicChanged) Update(ref fromMagic!.Buff, MagicBuffRow, magic);
@@ -627,6 +634,25 @@ static class UniqueBeltsFeature
                 if (state.Count > 0)
                     player.Area.Buffs.Set(player.Id, new(row, player.Id, U68: Buff.Seconds(state.Remaining), Stacks: (ushort)state.Count));
                 else player.Area.Buffs.Clear(player.Id, row, player.Id);
+            }
+
+            // One stolen_mods_buff per stolen modifier, each with its Mods HASH32 and its own countdown (retail).
+            void ShowStolen(StolenMods.Buff state)
+            {
+                player.StolenModsBuff = (ushort)(state.Count > 0 ? 1 : 0);
+                var shown = player.StolenMods.BeltShown();
+                var seen = StolenShown.GetValue(player, _ => new());
+                if (seen.Area != player.Area) { seen.Area = player.Area; seen.Tags.Clear(); }  // another area's buffs
+                var tags = seen.Tags;
+                foreach (ushort tag in tags.Where(t => !shown.Any(s => s.Tag == t)).ToArray())
+                {
+                    player.Area.Buffs.Clear(player.Id, StolenMods.BuffRow, player.Id, tag: tag);
+                    tags.Remove(tag);
+                }
+                foreach (var s in shown)
+                    if (tags.Add(s.Tag))
+                        player.Area.Buffs.Set(player.Id, new(StolenMods.BuffRow, player.Id, U68: Buff.Seconds(s.End - now),
+                            List: [s.Hash32], Tag: s.Tag));
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)

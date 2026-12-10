@@ -18,7 +18,14 @@ public sealed class StolenMods
     sealed record Stack(IReadOnlyList<(uint Stat, int Value)> Stats, double BeltEnd, double JewelEnd);
     public readonly record struct Buff(int Count, double Remaining);
 
+    /// <summary>One <c>Steal</c> of one modifier (Headhunter, and the map effects that steal through it) as its own
+    /// buff (retail capture 204414 for Headhunter: an instance per stolen modifier,
+    /// its Mods HASH32 in the buff's list, its own timer, a second one when the same modifier is stolen again).</summary>
+    public readonly record struct Shown(ushort Tag, uint Hash32, double End);
+
     readonly Dictionary<ushort, Stack> _stacks = [];
+    readonly List<Shown> _shown = [];
+    ushort _lastTag;
     readonly Lock _lock = new();
     bool _changed;
 
@@ -58,8 +65,19 @@ public sealed class StolenMods
                     : mod.Stats.Zip(affix.Values, (stat, value) => (stat.Id, value)).ToArray();
                 _stacks[affix.Hash] = new(stats, belt ? Math.Max(beltEnd, ends) : beltEnd,
                     belt ? jewelEnd : Math.Max(jewelEnd, ends));
+                if (belt)
+                {
+                    _lastTag = (ushort)(_lastTag % ushort.MaxValue + 1);  // never 0: the row's untagged key
+                    _shown.Add(new(_lastTag, mod.Hash32, ends));
+                }
                 _changed = true;
             }
+    }
+
+    /// <summary>The <c>Steal</c> steals still running, one per stolen modifier (see <see cref="Shown"/>).</summary>
+    public Shown[] BeltShown()
+    {
+        lock (_lock) return [.. _shown];
     }
 
     /// <summary>What the stacks add, summed.</summary>
@@ -81,6 +99,7 @@ public sealed class StolenMods
         lock (_lock)
         {
             belt = jewel = default;
+            if (_shown.RemoveAll(s => dead || s.End <= now) > 0) _changed = true;
             foreach (var (hash, stack) in _stacks.ToArray())
             {
                 double beltEnd = dead || stack.BeltEnd <= now ? 0 : stack.BeltEnd;

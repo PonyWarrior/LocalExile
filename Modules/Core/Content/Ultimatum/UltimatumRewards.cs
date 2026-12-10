@@ -316,6 +316,10 @@ public sealed partial class UltimatumModule
             Corrupted = vaal || gemLevel > 20 || quality > 20 };
     }
 
+    // How often an Inscribed Ultimatum is of each tier, from no more monster life (T4) to 200% (T0). UNVERIFIED: the client and
+    // the wiki give no weights; only that the hardest tier is very rare.
+    static readonly int[] InscribedTierWeights = [50, 30, 14, 5, 1];
+
     public static Item? CreateInscribedReward(Player p, byte level, Random rng)
     {
         var items = ItemsFor(p);
@@ -326,7 +330,9 @@ public sealed partial class UltimatumModule
                 && r.Int("RewardType") is >= 1 and <= 4 && r.Ints("TrialMods").Length > 0)
             .GroupBy(r => r.Ints("TrialMods")[0]).OrderBy(g => g.Key).Take(highest + 1).ToArray();
         if (tiers.Length == 0 || UltimatumTables.PickEncounter(rng, _ => 0) is not { } encounter) return null;
-        var types = tiers[rng.Next(tiers.Length)].GroupBy(r => r.Int("RewardType")).Select(g => (Rows: g.ToArray(), Weight: Math.Max(0, 100 + (g.Key switch
+        int tier = 0, tierPick = rng.Next(InscribedTierWeights.Take(tiers.Length).Sum());
+        while ((tierPick -= InscribedTierWeights[tier]) >= 0) tier++;
+        var types = tiers[tier].GroupBy(r => r.Int("RewardType")).Select(g => (Rows: g.ToArray(), Weight: Math.Max(0, 100 + (g.Key switch
         {
             1 => S(p, "map_inscribed_ultimatum_reward_currency_items_chance_+%"),
             2 => S(p, "map_inscribed_ultimatum_reward_divination_cards_chance_+%"),

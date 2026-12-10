@@ -80,7 +80,8 @@ Clearing the last round pays by itself. Choice stage 4 hides both the window and
 In a retail recording (2026-12-10) altar attackers keep coming until "Attackers Slain" fills, the altar starts each round at
 full life, and whoever outlives a round is still there in the next. A stone circle takes 3 seconds and has 8 posts;
 rounds 1 to 3 have two circles, 4 to 6 three. A defence takes 42 kills, in waves of about 18 some 8
-seconds apart. The ring radius (70 cells) and circle radius (30) are estimates.
+seconds apart. A kill round takes 60 in waves of 15. The wave
+sizes, ring radius (70 cells) and circle radius (30) are estimates.
 An encounter row's Id names its monsters (Vaal, Apes, Golems, Spooky). When survival monsters enrage, and by how much, is an estimate.
 
 The native preview is a manager-1 inventory, created before its ruleset binding and altar-wake event.
@@ -106,7 +107,7 @@ of the retained objective, preventing duplicate objects and stale inventory remo
 The first interaction enrolls up to six living nearby players. Each owns a preview, bank, vote and exit; late arrivals
 cannot enter a started trial. Confirmed votes resolve by majority, with a seeded tie break and a retained real-time
 party decision deadline. Death and seven Ruin stacks forfeit that participant; the remaining challengers can continue.
-Native votes use `0x0170`. A choice holds the instance clock and sends the client pause and Ultimatum stop-time flags;
+Native votes use `0x0170`. A choice holds the instance clock and sends the client pause;
 Escape-menu unpause cannot release the module hold. Reload restores participants and their individual entitlements.
 Several players can capture separate circles; standing together never multiplies one circle's progress.
 

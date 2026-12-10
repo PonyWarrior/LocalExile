@@ -17,7 +17,7 @@ public sealed partial class UltimatumModule : IModule
     // A pick sent in 0x16f locks the client's other choices for the rest of the scene (+0x1f0, 0x140cc36b2).
     const byte NoPick = 255;
     const uint NoInventory = uint.MaxValue; // 0x16d: no inventory.
-    const uint PreviewInventory = 0x554c, EarnedInventory = 0x554d;
+    const uint PreviewInventory = 0x554c, EarnedInventory = 0x554d, OtherEarnedInventory = 0x554e;
     static string PreviewKey(Player p) => $"Ultimatum/Preview/{p.Id}";
     readonly ConditionalWeakTable<InstanceState, Live> runs = new();
     readonly ConditionalWeakTable<Player, View> views = new();
@@ -25,7 +25,7 @@ public sealed partial class UltimatumModule : IModule
 
     sealed class View
     {
-        public uint Npc, AltarMaximum, AltarLife, Ring;
+        public uint Npc, AltarMaximum, AltarLife, Ring, Earned;
         public int AltarState = -1, NpcState = -1;
         public bool Preview, ApproachShouted, Settled, Offered;
         public int Window = -1;
@@ -563,13 +563,15 @@ public sealed partial class UltimatumModule : IModule
         var mods = WaveModifiers(p, live);
         // Server population calibration; the original server's kill quota is not exported in client tables.
         var kind = ObjectiveKind(live);
-        int count = live.Run.BossRound ? 1 : kind == UltimatumObjective.Kind.Exterminate
-            ? Math.Clamp((int)(24L * Math.Max(0L, 100L + S(p, "map_ultimatum_exterminate_encounter_monsters_required_+%")) / 100), 1, 200)
-            : 24;
+        int count = live.Run.BossRound ? 1 : 24;
         // The last round's survivors count towards the wave.
-        if (kind == UltimatumObjective.Kind.Defense) count = Math.Min(DefenseWave, Math.Max(replenish ? 0 : 1, DefenseAlive - live.Run.Living.Count));
+        if (live.Run.BossRound) { }
+        else if (kind == UltimatumObjective.Kind.Exterminate)
+            count = Math.Min(ExterminateWave, replenish ? live.Run.Objective!.Unsent(live.Run.Living.Count)
+                : Math.Max(1, KillTarget(p) - live.Run.Living.Count));
+        else if (kind == UltimatumObjective.Kind.Defense) count = Math.Min(DefenseWave, Math.Max(replenish ? 0 : 1, DefenseAlive - live.Run.Living.Count));
         else if (replenish) count = Math.Max(0, 24 - live.Run.Living.Count);
-        else if (kind != UltimatumObjective.Kind.Exterminate) count = Math.Max(12, count - live.Run.Living.Count);
+        else count = Math.Max(12, count - live.Run.Living.Count);
         for (int i = 0; i < count && !stopped; i++)
         {
             var pool = UltimatumTables.Wave(live.Encounter);
@@ -606,13 +608,14 @@ public sealed partial class UltimatumModule : IModule
         else
         {
             live.Total = spawned.Count;
-            live.Run.Spawned(spawned, MakeObjective(p, live, kind, spawned.Count));
-            live.LastTick = AreaTime(p); live.NextRefill = live.LastTick + (kind == UltimatumObjective.Kind.Defense ? DefenseWaveSeconds : 2);
+            live.Run.Spawned(spawned, MakeObjective(p, live, kind, live.Run.BossRound ? spawned.Count : KillTarget(p)));
+            live.LastTick = AreaTime(p); live.NextRefill = live.LastTick + WaveSeconds(kind);
             await ShowAllObjectives(p, live);
         }
         Keep(p, live);
-        foreach (uint id in spawned)
-            if (p.Area.Monsters.TryGetValue(id, out var monster)) monster.EntranceGrace = false;
+        if (live.Run.BossRound)
+            foreach (uint id in spawned)
+                if (p.Area.Monsters.TryGetValue(id, out var monster)) monster.EntranceGrace = false;
         await RestoreTrialmaster(p, live.Fight);
     }
 
@@ -752,6 +755,7 @@ public sealed partial class UltimatumModule : IModule
                 double seconds = live.LastTick < 0 ? 0 : Math.Max(0, now - live.LastTick);
                 live.LastTick = now;
                 int activeBefore = live.Party.Active.Count();
+                Emerge(p, live, now);
                 EnemyAuras(p, live, now);
                 EscalateMonsters(p, live, now);
                 await TickTrialmaster(p, live.Fight, now);
@@ -763,11 +767,12 @@ public sealed partial class UltimatumModule : IModule
                 if (!live.Party.Any) { await EndFight(p, live); changed = true; }
                 else if (live.Run.Objective?.Destroyed == true) { await EndFight(p, live, objectiveLost: true); changed = true; }
                 else if (live.Run.Ready) { await Finish(p, live); changed = true; }
-                else if (live.Run.Objective?.Replenishes == true && now >= live.NextRefill)
+                else if (WaveDue(live, now))
                 {
-                    bool waves = live.Run.Objective.State.Kind == UltimatumObjective.Kind.Defense;
-                    live.NextRefill = now + (waves ? DefenseWaveSeconds : 2);
-                    if (waves || live.Run.Living.Count <= 12) await BuildWave(p, live, replenish: true);
+                    var kind = live.Run.Objective!.State.Kind;
+                    live.NextRefill = now + WaveSeconds(kind);
+                    if (kind is UltimatumObjective.Kind.Defense or UltimatumObjective.Kind.Exterminate
+                        || live.Run.Living.Count <= 12) await BuildWave(p, live, replenish: true);
                 }
                 if (!changed && (killed || now >= live.NextProgress))
                 {
@@ -922,13 +927,18 @@ public sealed partial class UltimatumModule : IModule
         await ShowObjectives(p, live);
         await channel.Send(InstanceUltimatum.Encounter(live.Run.BossRound ? UltimatumTables.BossEncounter : live.Encounter));
         var view = views.GetValue(p, _ => new());
+        uint old = view.Preview ? view.Earned : p.Instance.ContentState.GetValueOrDefault(PreviewKey(p)) switch
+        {
+            "2" => EarnedInventory, "3" => OtherEarnedInventory, _ => 0,
+        };
+        // The window reads an inventory again only under another id.
+        view.Earned = old == EarnedInventory ? OtherEarnedInventory : EarnedInventory;
         if (view.Preview || p.Instance.ContentState.ContainsKey(PreviewKey(p)))
         {
             await channel.Send(InstanceUltimatum.Progress(NoInventory, NoInventory));
             await channel.Send(InstanceInventories.RemoveInventory(PreviewInventory, manager: 1));
             // The client stops at the removal of an inventory it does not have.
-            if (view.Preview || p.Instance.ContentState.GetValueOrDefault(PreviewKey(p)) == "2")
-                await channel.Send(InstanceInventories.RemoveInventory(EarnedInventory, manager: 1));
+            if (old != 0) await channel.Send(InstanceInventories.RemoveInventory(old, manager: 1));
         }
         var member = live.Party.Find(CharacterName(p));
         bool offer = live.Run.Current == UltimatumRun.Stage.Waiting && view.Offered;
@@ -941,13 +951,13 @@ public sealed partial class UltimatumModule : IModule
         // The window shows the first of them, which a retail recording has as the latest.
         // The client's own size for the earned rewards is not known; a two-wide column holds any item.
         var earned = rewarded ? member?.Rewards ?? [] : [];
-        await channel.Send(InstanceInventories.AddInventory(EarnedInventory, new(66, 44, (byte)Math.Max(2, earned.Length * 2), 4),
+        await channel.Send(InstanceInventories.AddInventory(view.Earned, new(66, 44, (byte)Math.Max(2, earned.Length * 2), 4),
             manager: 1, items: [.. earned.Reverse().Select((saved, i) =>
                 new InventoryItem((uint)i + 1, (byte)(i * 2), 0, CharacterSaves.FromSaved(saved, ItemsFor(p))))]));
         view.Preview = true;
-        p.Instance.ContentState[PreviewKey(p)] = "2";
+        p.Instance.ContentState[PreviewKey(p)] = view.Earned == EarnedInventory ? "2" : "3";
         await channel.Send(InstanceUltimatum.RewardInventory(PreviewInventory));
-        if (rewarded) await channel.Send(InstanceUltimatum.Progress(PreviewInventory, EarnedInventory));
+        if (rewarded) await channel.Send(InstanceUltimatum.Progress(PreviewInventory, view.Earned));
         await WakeAltar(p, live);
         uint stage = live.Run.Current switch
         {
@@ -964,7 +974,8 @@ public sealed partial class UltimatumModule : IModule
         float remaining = live.Run.Current == UltimatumRun.Stage.Choosing && live.Party.Active.Count() > 1
             ? (float)live.Decision.Remaining : Remaining(live);
         await channel.Send(InstanceUltimatum.Choices(stage, remaining, Voters(live), Finished(live), Rounds(live),
-            TimeStopped(live), NoPick,
+            // Not a pause: the window then names "Defeat the Trialmaster" (0x140694568).
+            live.Run.BossRound, NoPick,
             UltimatumTables.WireRows(live.Run.Active),
             active ? UltimatumTables.WireRows(offer ? FirstOffers(p, live) : live.Run.Offered) : []));
         await channel.Send(InstanceUltimatum.Votes([.. Challengers(p, live).Select(peer =>

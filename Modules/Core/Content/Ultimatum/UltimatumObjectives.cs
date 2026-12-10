@@ -38,6 +38,44 @@ public sealed partial class UltimatumModule
     const int DefenseKills = 42, DefenseWave = 18, DefenseAlive = 40;
     const double DefenseWaveSeconds = 8;
 
+    /// <summary>A kill round's monsters come in waves, the next once the last is nearly dead. The sizes are server data: estimates.</summary>
+    const int ExterminateKills = 60, ExterminateWave = 15;
+    const double ExterminateWaveSeconds = 6, WaveGapSeconds = 2;
+
+    /// <summary>How long a monster rises before it fights or can be hurt: an estimate.</summary>
+    const double EmergeSeconds = .75;
+
+    static int KillTarget(Player p) => Math.Clamp((int)(ExterminateKills
+        * Math.Max(0L, 100L + S(p, "map_ultimatum_exterminate_encounter_monsters_required_+%")) / 100), 1, 200);
+
+    static double WaveSeconds(UltimatumObjective.Kind kind) => kind switch
+    {
+        UltimatumObjective.Kind.Defense => DefenseWaveSeconds,
+        UltimatumObjective.Kind.Exterminate => ExterminateWaveSeconds,
+        _ => WaveGapSeconds,
+    };
+
+    static bool WaveDue(Live live, double now)
+    {
+        if (live.Run.BossRound || live.Run.Objective is not { Replenishes: true } objective
+            || objective.Unsent(live.Run.Living.Count) == 0) return false;
+        return objective.State.Kind switch
+        {
+            UltimatumObjective.Kind.Defense => now >= live.NextRefill,
+            UltimatumObjective.Kind.Exterminate => now >= live.NextRefill
+                || live.Run.Living.Count <= 3 && now >= live.NextRefill - (ExterminateWaveSeconds - WaveGapSeconds),
+            _ => now >= live.NextRefill,
+        };
+    }
+
+    static void Emerge(Player p, Live live, double now)
+    {
+        foreach (uint id in live.Run.Living)
+            if (p.Area.Monsters.TryGetValue(id, out var m) && m.EntranceGrace
+                && (!live.Births.TryGetValue(id, out double born) || now < born || now - born >= EmergeSeconds))
+                m.EntranceGrace = false;
+    }
+
     static UltimatumObjective MakeObjective(Player p, Live live, UltimatumObjective.Kind kind, int count)
     {
         // Duration, capture count and altar life are server calibration, not values exported by the retail server.

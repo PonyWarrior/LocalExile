@@ -23,7 +23,10 @@ public sealed class UltimatumObjective
         _ => State.Kills / State.Target,
     }, 0, 1);
     public bool Destroyed => State.Kind == Kind.Defense && State.AltarLife == 0;
-    public bool Replenishes => State.Kind is Kind.Survival or Kind.Conquer or Kind.Defense;
+    /// <summary>Waves keep coming: all of them, until a kill round has sent out every monster it asks for.</summary>
+    public bool Replenishes => true;
+    public int Unsent(int living) => State.Kind != Kind.Exterminate ? int.MaxValue
+        : Math.Max(0, (int)Math.Min(int.MaxValue, State.Target) - State.Kills - living);
     public int Captured => State.Circles.Count(c => c.Seconds >= State.Target);
 
     public UltimatumObjective(Kind kind, double target, uint altarLife = 0, double circleRadius = 0, Circle[]? circles = null)

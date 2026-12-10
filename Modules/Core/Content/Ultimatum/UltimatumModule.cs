@@ -157,6 +157,10 @@ public sealed partial class UltimatumModule : IModule
         GameEvents.ObjectUse.Add(id, TakeBossCurrency);
         GameEvents.MonsterKilled.Add(id, Killed);
         GameEvents.Drops.Add(id, HoldLoot);
+        // The wraith's dash clip carries seven events, five of them for its trailing images: only the closing cleave casts the nova.
+        module.Lifetime.Own(MonsterKitHooks.AddComboBindings((_, parent) => parent >= 0
+            && parent == Program.Skills.EffectRow("EmptyActionDashWraith") && Program.Skills.EffectRow("GSWraithIceNova") is >= 0 and var nova
+                ? [new("cleave", nova)] : null));
         GameEvents.HitReceived.Add(id, ReceiveRuin);
         GameEvents.Packet(InstanceUltimatum.ChoiceId).Add(id, Choose);
         GameEvents.Packet(SceneEnteredId).Add(id, SceneEntered);
@@ -595,7 +599,7 @@ public sealed partial class UltimatumModule : IModule
             uint id = await SpawnMonster(p, variety, live.Level, rarity,
                 at.Item1, at.Item2, mods: rareMods, extraMods: mods, instanceOwned: true,
                 scripted: live.Run.BossRound || kind == UltimatumObjective.Kind.Defense, extraKit: controlledKit,
-                owned: (_, body) => { body.EntranceGrace = true; });
+                owned: (_, body) => { body.EntranceGrace = true; if (!live.Run.BossRound) body.BusyUntil = AreaTime(p) + EmergeSeconds; });
             if (id != 0)
             {
                 spawned.Add(id); live.Members.TryAdd(id, 0);

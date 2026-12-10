@@ -10,7 +10,7 @@ public sealed partial class UltimatumModule
     sealed class GroundRecipient
     {
         public readonly ArenaHazards.Exposure Exposure = new();
-        public readonly object Slow = new(), Recovery = new();
+        public readonly object Slow = new(), Recovery = new(), Chill = new();
         public ushort SlowRow, RecoveryRow;
     }
     readonly Dictionary<Player, GroundRecipient> groundRecipients = [];
@@ -181,6 +181,13 @@ public sealed partial class UltimatumModule
                     new Dictionary<uint, int> { [Stat.BaseMovementVelocityPlusPct] = sand.Config is not null ? -38 : -30 });
             }
             else { recipient.SlowRow = 0; await ReleasePlayerDebuff(peer, recipient.Slow); }
+            // "Chill you" (UltimatumModifiers FrostInfectionDaemon3 and 4): the reach and the 10% are estimates.
+            var frost = affecting.FirstOrDefault(d => d.Config.Kind == UltimatumTables.DaemonKind.Frost && d.Config.Rank >= 3
+                && Distance(at, d.Body.Walk.Position(now)) <= DaemonGeometry(p, d.Config, live.Level).Radius);
+            if (frost.Config is not null)
+                await HoldPlayerDebuff(peer, recipient.Chill, BuffRows.Find("ground_ice_chill"), frost.State.Id,
+                    new Dictionary<uint, int> { [Stat.ActionSpeedMinusPctFromChill] = 10 });
+            else await ReleasePlayerDebuff(peer, recipient.Chill);
             if (graveyard.Config?.Rank == 4)
             {
                 ushort recoveryRow = BuffRows.Find("ultimatum_no_recovery_aura");
@@ -232,7 +239,7 @@ public sealed partial class UltimatumModule
     async Task ClearGroundRecipient(Player p)
     {
         if (!groundRecipients.Remove(p, out var effects)) return;
-        await ReleasePlayerDebuff(p, effects.Slow); await ReleasePlayerDebuff(p, effects.Recovery);
+        await ReleasePlayerDebuff(p, effects.Slow); await ReleasePlayerDebuff(p, effects.Recovery); await ReleasePlayerDebuff(p, effects.Chill);
         foreach (var minion in Minions(p)) RemoveMinionStatBuffs(p, minion, effects.Slow);
     }
 }

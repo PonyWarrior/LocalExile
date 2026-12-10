@@ -46,8 +46,15 @@ public static partial class UltimatumTables
                 if (variety is not { Supported: true }) continue;
                 count = Math.Clamp(moving.Int("__col1"), 1, 8);
             }
-            if (kind == DaemonKind.Frost) emitter = ClientTables.Table("GrantedEffects")
-                .First(r => r.Text("Id") == $"SSMFrostInfectionDaemon{rank}").Index;
+            if (kind == DaemonKind.Frost)
+            {
+                emitter = ClientTables.Table("GrantedEffects").First(r => r.Text("Id") == $"SSMFrostInfectionDaemon{rank}").Index;
+                // The row's own monster is the unseen spawner (Daemon.ao); the pustule with the art and the explosion is its summon.
+                variety = ClientTables.Table("MonsterVarieties").Select(r => r.TextOrNull("Id") ?? "")
+                    .Where(id => id.TrimEnd('_') == $"Metadata/Monsters/LeagueUltimatum/Daemon/UltimatumDaemonFrostInfectionRank{rank}")
+                    .Select(global::Game.Monsters.Find).FirstOrDefault();
+                if (variety is not { Supported: true, GrantedEffects.Count: > 0 }) { Console.WriteLine($"[ultimatum] no pustule of rank {rank}"); continue; }
+            }
             daemons[choice.Hash] = new(kind.Value, variety, count, rank,
                 kind == DaemonKind.Sand ? Math.Max(.1, data.Int("__col4") / 1000d) : 0, emitter);
         }

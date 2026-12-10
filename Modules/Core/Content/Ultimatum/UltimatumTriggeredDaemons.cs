@@ -67,7 +67,7 @@ public sealed partial class UltimatumModule
             : config.Rank == 4 ? .5 : 1;
         live.DaemonCasts.Add(new(state.Id, state.Hash, generation, now + delay, here.X, here.Y, aim.X, aim.Y));
         live.Daemons[index] = state with { Started = true, Next = body.BusyUntil + .5,
-            Until = config.Kind == UltimatumTables.DaemonKind.Frost ? now + delay + .2 : state.Until };
+            Until = config.Kind == UltimatumTables.DaemonKind.Frost ? now + delay + 1 : state.Until };
     }
 
     static MonsterAttack DaemonAttack(Player p, UltimatumTables.DaemonConfig config, byte level, ushort skill)

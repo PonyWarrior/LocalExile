@@ -324,6 +324,27 @@ public sealed partial class UltimatumModule
     // Headhunter (1 in 15000), four or eight Divine Orbs (1 in 500). Server calibration too.
     const int PrizeRolls = 150000, MirrorPrizes = 3, ChasePrizes = 10, DivinePrizes = 300;
 
+    /// <summary>The modifiers an Inscribed Ultimatum rolls, in the client table's order as retail's tooltip lists them: eight in the
+    /// highest areas, each with tiers at a tier of its own. The count and the tiers' odds are estimates from one retail item
+    /// (eight modifiers, with a Choking Miasma III and a Raging Dead IV).</summary>
+    static ushort[] InscribedModifiers(byte level, byte encounter, Random rng)
+    {
+        var choices = UltimatumTables.EligibleChoices(encounter, faridun: true).ToArray();
+        var chosen = new List<UltimatumTables.Modifier>();
+        foreach (var first in choices.Where(m => m.Previous is null).OrderBy(_ => rng.Next()))
+        {
+            if (chosen.Count >= Math.Clamp(level / 10, 1, 8)) break;
+            string family = Family(first);
+            if (chosen.Any(c => Family(c) == family || c.FilteredTypes.Any(first.Types.Contains) || first.FilteredTypes.Any(c.Types.Contains))) continue;
+            var tiers = new List<UltimatumTables.Modifier> { first };
+            while (choices.FirstOrDefault(m => m.Previous == tiers[^1].Row) is { } next) tiers.Add(next);
+            chosen.Add(tiers[rng.Next(tiers.Count)]);
+        }
+        return [.. chosen.OrderBy(m => m.Row).Select(m => m.Hash)];
+
+        static string Family(UltimatumTables.Modifier m) => m.Id.Replace("Trial", "", StringComparison.Ordinal).TrimEnd('1', '2', '3', '4');
+    }
+
     public static Item? CreateInscribedReward(Player p, byte level, Random rng)
     {
         var items = ItemsFor(p);
@@ -374,16 +395,7 @@ public sealed partial class UltimatumModule
             sacrifice = UniquesFor(p).NameWord(uniques[rng.Next(uniques.Length)])!.Value;
             result = UniquesFor(p).NameWord(results[rng.Next(results.Length)])!.Value;
         }
-        var modifiers = new List<ushort>();
-        for (int i = 0; i < Math.Clamp(level / 15, 1, 6); i++)
-        {
-            var offered = UltimatumTables.Offers(modifiers, rng.Next(), i, encounter.Row, faridun: true);
-            if (offered.Count == 0) break;
-            ushort selected = offered[rng.Next(offered.Count)];
-            if (UltimatumTables.Find(selected)?.Previous is int previous)
-                modifiers.RemoveAll(h => UltimatumTables.Find(h)?.Row == previous);
-            modifiers.Add(selected);
-        }
+        var modifiers = InscribedModifiers(level, encounter.Row, rng);
         return ItemCatalog.Create(type) with { ItemLevel = level, UltimatumTrial = new(level, encounter.Hash,
             (ushort)row.Int("HASH16"), modifiers, (byte)rewardType, sacrifice, result) };
     }

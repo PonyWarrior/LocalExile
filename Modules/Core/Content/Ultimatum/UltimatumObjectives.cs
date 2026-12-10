@@ -34,7 +34,8 @@ public sealed partial class UltimatumModule
         : (UltimatumObjective.Kind)(UltimatumTables.Encounters.FirstOrDefault(e => e.Row == live.Encounter)?.Kind ?? 0);
 
     /// <summary>Attackers to slay in a defence, and the waves they come in. In a retail recording (2026-12-10) the bar rests only
-    /// on forty-seconds, a wave fills about 18 of them, and the next comes some 8 seconds later, cleared or not.</summary>
+    /// on forty-seconds, a wave fills about 18 of them, and the next comes some 8 seconds later. Here one that is nearly dead
+    /// brings the next at once, so a strong character does not stand waiting.</summary>
     const int DefenseKills = 42, DefenseWave = 18, DefenseAlive = 40;
     const double DefenseWaveSeconds = 8;
 
@@ -61,9 +62,8 @@ public sealed partial class UltimatumModule
             || objective.Unsent(live.Run.Living.Count) == 0) return false;
         return objective.State.Kind switch
         {
-            UltimatumObjective.Kind.Defense => now >= live.NextRefill,
-            UltimatumObjective.Kind.Exterminate => now >= live.NextRefill
-                || live.Run.Living.Count <= 3 && now >= live.NextRefill - (ExterminateWaveSeconds - WaveGapSeconds),
+            UltimatumObjective.Kind.Defense or UltimatumObjective.Kind.Exterminate => now >= live.NextRefill
+                || live.Run.Living.Count <= 3 && now >= live.NextRefill - (WaveSeconds(objective.State.Kind) - WaveGapSeconds),
             _ => now >= live.NextRefill,
         };
     }

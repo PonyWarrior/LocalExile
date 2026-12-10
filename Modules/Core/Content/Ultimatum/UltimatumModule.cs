@@ -599,7 +599,7 @@ public sealed partial class UltimatumModule : IModule
             uint id = await SpawnMonster(p, variety, live.Level, rarity,
                 at.Item1, at.Item2, mods: rareMods, extraMods: mods, instanceOwned: true,
                 scripted: live.Run.BossRound || kind == UltimatumObjective.Kind.Defense, extraKit: controlledKit,
-                owned: (_, body) => { body.EntranceGrace = true; if (!live.Run.BossRound) body.BusyUntil = AreaTime(p) + EmergeSeconds; });
+                owned: (_, body) => { body.EntranceGrace = true; });
             if (id != 0)
             {
                 spawned.Add(id); live.Members.TryAdd(id, 0);

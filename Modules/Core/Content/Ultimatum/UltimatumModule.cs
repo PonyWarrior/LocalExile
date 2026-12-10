@@ -953,6 +953,31 @@ public sealed partial class UltimatumModule : IModule
 
     static Item? Reward(Player p, byte level, int round, Random rng, bool mapOwner = true) => RollReward(p, level, round, rng, mapOwner);
 
+    // 12 by 10 fills the window (its area is 6:5); the retail size and row are not known, so both are estimates.
+    static readonly InstanceInventories.Slot RewardGrid = new(83, 0x0f, 12, 10);
+
+    // Display only: a reward with no room left is not shown, but is still paid.
+    static List<InventoryItem> ArrangeRewards(IEnumerable<Item> rewards, ItemCatalog catalog)
+    {
+        var used = new bool[RewardGrid.Width, RewardGrid.Height];
+        var placed = new List<InventoryItem>();
+        foreach (var item in rewards)
+        {
+            if (catalog.ByHash(item.TypeHash) is not { } type) continue;
+            var cell = (from y in Enumerable.Range(0, Math.Max(0, RewardGrid.Height - type.Height + 1))
+                        from x in Enumerable.Range(0, Math.Max(0, RewardGrid.Width - type.Width + 1))
+                        where !Cells(x, y).Any(c => used[c.X, c.Y])
+                        select ((int X, int Y)?)(x, y)).FirstOrDefault();
+            if (cell is not { } at) continue;
+            foreach (var c in Cells(at.X, at.Y)) used[c.X, c.Y] = true;
+            placed.Add(new((uint)placed.Count + 1, (byte)at.X, (byte)at.Y, item));
+
+            IEnumerable<(int X, int Y)> Cells(int x, int y) =>
+                from dy in Enumerable.Range(0, type.Height) from dx in Enumerable.Range(0, type.Width) select (x + dx, y + dy);
+        }
+        return placed;
+    }
+
     async Task Present(Player p, Live live)
     {
         await PlayerEffects(p, live);
@@ -984,11 +1009,10 @@ public sealed partial class UltimatumModule : IModule
         await channel.Send(InstanceInventories.AddInventory(PreviewInventory, new(66, 44, 2, 4), manager: 1,
             items: rewarded && live.Run.Current != UltimatumRun.Stage.Complete ? [new(1, 0, 0, reward)] : []));
         // The window shows the first of them, which a retail recording has as the latest.
-        // The client's own size for the earned rewards is not known; a two-wide column holds any item.
+        // Row 66 is a single item box, which the Rewards window stretches over its whole area, so the list takes a row with cells.
         var earned = rewarded ? member?.Rewards ?? [] : [];
-        await channel.Send(InstanceInventories.AddInventory(view.Earned, new(66, 44, (byte)Math.Max(2, earned.Length * 2), 4),
-            manager: 1, items: [.. earned.Reverse().Select((saved, i) =>
-                new InventoryItem((uint)i + 1, (byte)(i * 2), 0, CharacterSaves.FromSaved(saved, ItemsFor(p))))]));
+        await channel.Send(InstanceInventories.AddInventory(view.Earned, RewardGrid, manager: 1,
+            items: ArrangeRewards(earned.Reverse().Select(saved => CharacterSaves.FromSaved(saved, ItemsFor(p))), ItemsFor(p))));
         view.Preview = true;
         p.Instance.ContentState[PreviewKey(p)] = view.Earned == EarnedInventory ? "2" : "3";
         await channel.Send(InstanceUltimatum.RewardInventory(PreviewInventory));

@@ -136,9 +136,9 @@ DiallaAqueduct row 508 "Dominus" also sets it).
   Amethyst Flask at level 38, rarity 0. All can be built today (L1 gems, normal flasks).
 - Offer 21 (Act 3 `a3q4` Ribbon Spool reward) is also on `DiallaAqueduct` 510, `DiallaTown` 516, `DiallaRapture` 538 and
   `DiallaTownWithered` 525: the Act 3 file owns it.
-- Trap rows: `DiallaRapture` 527, 528 and 529 ("The Rapture", needing the Eyes in different held/delivered combinations)
-  set `a4q3q4-QuestRewardTaken` as QF4 with no offer. Choosing one forfeits offer 29 and does not deliver the Eyes, so
-  the driver must never pick them (see Risks).
+- `DiallaRapture` 527, 528 and 529 ("The Rapture", needing the Eyes in different held/delivered combinations) hand the
+  Eyes in through QF3 and name `a4q3q4-QuestRewardTaken` as QF4 with no offer. QF4 is offer 29's taken flag, which only
+  the claim sets (`Quests.RewardTakenFlag`), so these rows do not forfeit the reward.
 
 ### Quest log check
 - 28 → `Visited-4_1` → Talk to Dialla; 27 → `Visited-4_1`,`a4q1-QuestReceived` → Go to Highgate
@@ -194,8 +194,8 @@ STEPS = [
      "pick": ["Spell Echo", "Increased Area of Effect", "Ruby Flask"], "skip_if": "a4q3q4-QuestRewardTaken"},
 ]
 ```
-`index` (the NPCTalk `__col1`) is a proposed extension of `talk`. Several rows share the text "The Rapture", and
-picking a wrong one (527-529) forfeits the reward.
+`index` (the NPCTalk `__col1`) is a proposed extension of `talk`. Several rows share the text "The Rapture"
+(527-529); none of them forfeits the reward.
 
 ### Risks
 - `DiallaTownWithered` is a later town-NPC variant and is not placed. Without it there is no offer 29 and no row 521
@@ -335,7 +335,7 @@ STEPS = [
 - The Crystal Veins dream portals are room server objects in an unfitted room; without them neither Dream area is
   reachable except by `/goto`.
 - After delivery `a4q3-HaveGem` must clear at once. Otherwise row 529 "The Rapture" (needs `a4q4-HaveGem` +
-  `a4q3-DeliveredGem`) or 528 offers the trap path.
+  `a4q3-DeliveredGem`) or 528 is offered again.
 
 ## a4q4 "The King of Desire" (Quest row 37, main)
 **Start:** `a4q1-GemQuestsReceived`. **Finish:** deliver The Eye of Desire to `DiallaRapture` (row 531).

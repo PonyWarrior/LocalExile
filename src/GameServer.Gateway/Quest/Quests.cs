@@ -719,14 +719,21 @@ public static partial class Quests
     public static IReadOnlyList<BlockerRule> Blockers(string areaId) => Everything.Blockers(areaId);
     public static bool SetByEvent(string flag) => Everything.SetByEvent(flag);
     public static string? TalkStartFlag(NpcCatalog.Talk talk) => Everything.TalkStartFlag(talk);
+    public static bool QuestSpawned(string areaId, string varietyId) => Everything.QuestSpawned(areaId, varietyId);
 
     /// <summary>Whether the flag is a QuestRewardOffers taken flag: only claiming that offer sets it. Dialla's "The Rapture"
-    /// rows 527-529 (both Eyes, or the second one, handed in) name a4q3q4-QuestRewardTaken as QuestFlag4 (it keeps their
-    /// "!" up until the reward is claimed); setting it on the talk forfeited offer 29 "Rapture Reward".</summary>
-    public static bool RewardTakenFlag(string flag) => rewardTakenFlags.Value.Contains(flag);
-    static readonly Lazy<HashSet<string>> rewardTakenFlags =
-        new(() => [.. QuestRewardCatalog.Load().Offers.Select(o => o.TakenFlag).OfType<string>()]);
-    public static bool QuestSpawned(string areaId, string varietyId) => Everything.QuestSpawned(areaId, varietyId);
+    /// rows 527-529 (both Eyes, or the second one, handed in) name a4q3q4-QuestRewardTaken as QuestFlag4; setting it on the
+    /// talk forfeited offer 29 "Rapture Reward".</summary>
+    public static bool RewardTakenFlag(string flag)
+    {
+        object key = ClientTables.CacheKey;
+        var current = rewardTakenFlags;
+        if (current is null || !ReferenceEquals(current.Key, key))
+            rewardTakenFlags = current = new(key, [.. QuestRewardCatalog.Load().Offers.Select(o => o.TakenFlag).OfType<string>()]);
+        return current.Flags.Contains(flag);
+    }
+    sealed record TakenFlags(object Key, HashSet<string> Flags);
+    static volatile TakenFlags? rewardTakenFlags;
 
     /// <summary>Flags every character starts with unconditionally (none in retail 3.29: hideout flags are projected in
     /// <c>PlayerQuestFlags</c> once <see cref="League.HaveHideout"/> is earned, and <see cref="EndGameAvailable"/> is

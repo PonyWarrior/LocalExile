@@ -430,6 +430,9 @@ public sealed partial class UltimatumModule : IModule
         await Greet(p, view);
         if (!Owner(p, live)) return;
         view.Offered = true;
+        // The client names what it asks for only under the pointer, and has no picture of it (0x140695815).
+        if (live.Trial is { } trial && Sacrifice(p, trial.Data, null).Why is { } wanted)
+            await PlayerOf(p).Send(InstanceChat.ChatLine(wanted), "Inscribed Ultimatum sacrifice");
         await Present(p, live);
     }
 

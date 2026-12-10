@@ -320,9 +320,9 @@ public sealed partial class UltimatumModule
     // the wiki give no weights; T0 is one in 5000 by choice.
     static readonly int[] InscribedTierWeights = [2525, 1515, 707, 252, 1];
 
-    // The prizes rolled before the tier, out of 15000 Inscribed Ultimatums: a mirrored copy (1 in 5000), a unique as rare as
-    // Headhunter (1 in 1500), four or eight Divine Orbs (1 in 500). Server calibration too.
-    const int PrizeRolls = 15000, MirrorPrizes = 3, ChasePrizes = 10, DivinePrizes = 30;
+    // The prizes rolled before the tier, out of 150000 Inscribed Ultimatums: a mirrored copy (1 in 50000), a unique as rare as
+    // Headhunter (1 in 15000), four or eight Divine Orbs (1 in 500). Server calibration too.
+    const int PrizeRolls = 150000, MirrorPrizes = 3, ChasePrizes = 10, DivinePrizes = 300;
 
     public static Item? CreateInscribedReward(Player p, byte level, Random rng)
     {

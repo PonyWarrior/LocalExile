@@ -20,8 +20,10 @@ public sealed class BetrayalRun(BetrayalPlan.Plan plan, byte level)
 
     /// <summary>Frames from each step to what follows it [capture 1/1 each]: the entrance portal lives 71; the portals are
     /// removed 31 after they close; a non-Transportation member's shackles go 1 to 2 52 after the kneel; after the choice the
-    /// member's interrogate state is set at 46 and it leaves with Jun and the carts at 47.</summary>
-    public const int PortalFrames = 71, SpawnersFrames = 31, ShacklesFrames = 52, InterrogateFrames = 46, LeaveFrames = 47;
+    /// member's interrogate state is set at 46, and it leaves with Jun and the carts at 95 [capture 204414, one sample per
+    /// job: Intervention 3.15 s, Research 3.13 s, Transportation 4.66 s after the answer; 95 frames is 3.15 s, an
+    /// ESTIMATE for the Transportation].</summary>
+    public const int PortalFrames = 71, SpawnersFrames = 31, ShacklesFrames = 52, InterrogateFrames = 46, LeaveFrames = 95;
 
     readonly object gate = new();
     readonly List<(double At, Due What)> timers = [];

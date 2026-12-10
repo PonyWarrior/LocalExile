@@ -16,9 +16,13 @@ namespace GameServer.Modules.Betrayal;
 /// </summary>
 public sealed class BetrayalEncounter
 {
-    /// <summary>The mission starts when a living character is this close to its spot, in cells [ESTIMATE: the official capture
-    /// shows the start but not where the character stood when it came].</summary>
+    /// <summary>A Transportation mission starts when a living character is this close to its first cart, in cells [capture
+    /// 204414: started at 46, not at 111; ESTIMATE between].</summary>
     public const int StartDistance = 55;
+
+    /// <summary>An Intervention mission starts when a living character is this close to the member's spot, in cells [capture
+    /// 204414: started at 25 to 28, not at 41; ESTIMATE between].</summary>
+    public const int InterventionStartDistance = 30;
 
     /// <summary>The member does not die: a hit that would kill it stops at this much of its life and it kneels instead.</summary>
     public const int KneelLifePercent = 1;
@@ -231,7 +235,7 @@ public sealed class BetrayalEncounter
         byte[] jun = BetrayalWire.Create(run.Jun, BetrayalWire.JunType, BetrayalWire.JunBody(plan.Jun, plan.JunRotation, flag: 0));
         // Asleep, as captured, and unwoken: the spot can be over 171 cells (the wake zone) from the arrival, and
         // waking it there crashed the client before (review #1379 point 5). The carts are woken at Start, when a
-        // character is within StartDistance; Jun is removed there, so he needs no wake.
+        // character is within the start distance; Jun is removed there, so he needs no wake.
         await SendWorldCreate(player, run.Jun, () => jun, $"0x02bb Jun 0x{run.Jun:x} at ({plan.Jun.X}, {plan.Jun.Y})", wake: false, awaitBirth: false);
         foreach (var cell in plan.Carts)
         {
@@ -327,7 +331,11 @@ public sealed class BetrayalEncounter
     {
         if (player.PlayerLife <= 0) return false;
         var at = player.Walk.Position(now);
-        if (plan.ActivationCell is not { } arrival) return Distance(at, plan.Spot) <= StartDistance;
+        if (plan.ActivationCell is not { } arrival)
+        {
+            int start = plan.Job == Job.Intervention ? InterventionStartDistance : StartDistance;
+            return Distance(at, plan.Spot) <= start;
+        }
         return Distance(at, arrival) <= StartDistance && player.Layout.Level is { } level
             && level.Records.Any(r => r.FeatureRow == LaboratoryFeature
                 && at.X >= r.X * 23 && at.Y >= r.Y * 23 && at.X < (r.X + r.W) * 23 && at.Y < (r.Y + r.H) * 23);
@@ -347,7 +355,7 @@ public sealed class BetrayalEncounter
             await SendWorldRemoval(player, run.Jun, $"0x02bd Jun 0x{run.Jun:x} leaves");
         }
         run.Jun = 0;
-        // The carts were created asleep at Place; a character is within StartDistance now, inside the wake zone, so
+        // The carts were created asleep at Place; a character is within the start distance now, inside the wake zone, so
         // wake them before anything updates them (Defeat's cart_finished 0x02bc would otherwise reach a client whose
         // copy never woke). Jun is gone, so he gets no wake.
         foreach (uint cart in run.Carts)

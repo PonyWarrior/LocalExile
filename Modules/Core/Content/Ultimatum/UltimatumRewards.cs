@@ -317,8 +317,8 @@ public sealed partial class UltimatumModule
     }
 
     // How often an Inscribed Ultimatum is of each tier, from no more monster life (T4) to 200% (T0). UNVERIFIED: the client and
-    // the wiki give no weights; only that the hardest tier is very rare.
-    static readonly int[] InscribedTierWeights = [50, 30, 14, 5, 1];
+    // the wiki give no weights; T0 is one in 5000 by choice.
+    static readonly int[] InscribedTierWeights = [2525, 1515, 707, 252, 1];
 
     public static Item? CreateInscribedReward(Player p, byte level, Random rng)
     {

@@ -352,8 +352,9 @@ public static partial class Game
             .Select(i => ItemsFor(player).ByHash(i.Item.TypeHash)).FirstOrDefault();
 
     // The record's type is the item's ItemClasses row + 1: the client checks skills' weapon restrictions against it.
+    // The art is the item's own (a unique's ItemVisualIdentity), else its base type's.
     public static VisibleItem? LookOf(Item i) => Items.ByHash(i.TypeHash) is { } t
-        ? new VisibleItem(0, t.VisualIdentity, t.Stance,
+        ? new VisibleItem(0, Items.IsVisual(i.VisualIdentity) ? i.VisualIdentity : t.VisualIdentity, t.Stance,
             t.ClassRow is >= 0 and < 255 ? (byte)(t.ClassRow + 1) : (byte)1) : null;
 
     // What the model wears: the equipped items, dressed in the worn cosmetics (CosmeticEffects). A skin replaces the item's
@@ -381,6 +382,7 @@ public static partial class Game
         if (weapon is { Class: "Bow" } bow)
         {
             int quiver = looks.FindIndex(l => l.Slot == 1 && l.VisualIdentity != 0);
+            ushort bowArt = looks.Find(l => l.Slot == 0) is { VisualIdentity: not 0 } held ? held.VisualIdentity : bow.VisualIdentity;
             ushort quiverArt = quiver >= 0 ? looks[quiver].VisualIdentity : ItemsFor(player).Visual("DefaultQuiver") ?? 0x328b;
             // The bow moves to the left hand's entry and the worn quiver to the back; the default quiver is no item.
             classes.Remove(0);
@@ -388,7 +390,7 @@ public static partial class Game
             if (quiver >= 0) classes[7] = looks[quiver].Type - 1;
             classes[1] = bow.ClassRow;
             looks.RemoveAll(l => l.Slot is 0 or 1 or 7);
-            looks.AddRange(BowSetup.Entries(bow, ItemsFor(player).Visual("DefaultArrow") ?? 0xb2f6, quiverArt));
+            looks.AddRange(BowSetup.Entries(bow, bowArt, ItemsFor(player).Visual("DefaultArrow") ?? 0xb2f6, quiverArt));
         }
         var cosmeticSlots = CosmeticEffects.CosmeticOnlySlots.ToDictionary(s => s, VisibleItem.Empty);
         foreach (var worn in WornCosmetics(player))

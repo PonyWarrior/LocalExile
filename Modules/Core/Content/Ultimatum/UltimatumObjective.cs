@@ -15,8 +15,15 @@ public sealed class UltimatumObjective
         Kind.Defense => State.AltarLife > 0 && State.Kills >= State.Target,
         _ => State.Kills >= State.Target,
     };
+    /// <summary>How much of the round is done, 0 to 1. A circle partly taken counts for its part.</summary>
+    public double Fraction => Math.Clamp(State.Kind switch
+    {
+        Kind.Survival => State.Elapsed / State.Target,
+        Kind.Conquer => State.Circles.Length == 0 ? 0 : State.Circles.Sum(c => c.Seconds) / (State.Target * State.Circles.Length),
+        _ => State.Kills / State.Target,
+    }, 0, 1);
     public bool Destroyed => State.Kind == Kind.Defense && State.AltarLife == 0;
-    public bool Replenishes => State.Kind is Kind.Survival or Kind.Conquer;
+    public bool Replenishes => State.Kind is Kind.Survival or Kind.Conquer or Kind.Defense;
     public int Captured => State.Circles.Count(c => c.Seconds >= State.Target);
 
     public UltimatumObjective(Kind kind, double target, uint altarLife = 0, double circleRadius = 0, Circle[]? circles = null)

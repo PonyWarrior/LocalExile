@@ -3,7 +3,7 @@ namespace GameServer.Modules.Ultimatum;
 /// <summary>The instance owns one trial. A preview/vote is not acceptance, and only completed rounds can be paid out.</summary>
 public sealed class UltimatumRun
 {
-    public enum Stage { Waiting, Choosing, Building, Fighting, Complete, Failed, Claimed }
+    public enum Stage { Waiting, Choosing, Building, Fighting, Complete, Failed, Claimed, Away }
     public sealed record Snapshot(int Version, int Seed, Stage Stage, int Completed, int Limit, bool Boss,
         ushort[] Active, ushort[] Offered, uint[] Living, CharacterSaves.SavedItem[] Rewards,
         UltimatumObjective.Snapshot? Objective = null);
@@ -53,9 +53,10 @@ public sealed class UltimatumRun
 
     public void Spawned(IEnumerable<uint> ids, UltimatumObjective? objective = null)
     {
-        if (Current != Stage.Building || living.Count != 0) throw new InvalidOperationException("No new wave is pending");
+        if (Current != Stage.Building) throw new InvalidOperationException("No new wave is pending");
+        int before = living.Count;
         living.UnionWith(ids);
-        if (living.Count == 0) throw new InvalidOperationException("A trial wave needs actual spawned monsters");
+        if (living.Count == before) throw new InvalidOperationException("A trial wave needs actual spawned monsters");
         Objective = objective; Current = Stage.Fighting;
     }
 
@@ -79,16 +80,36 @@ public sealed class UltimatumRun
         living.UnionWith(ids);
     }
 
+    /// <summary>The accepted boss round is fought in the Trialmaster's arena; this area's trial waits for its outcome.</summary>
+    public bool Depart()
+    {
+        if (Current != Stage.Building || !BossRound) return false;
+        Current = Stage.Away;
+        return true;
+    }
+
+    /// <summary>The arena could not be opened: the boss round is fought here.</summary>
+    public bool Stay()
+    {
+        if (Current != Stage.Away) return false;
+        Current = Stage.Building;
+        return true;
+    }
+
     public void CancelBuild()
     {
         if (Current != Stage.Building) return;
         Fail();
     }
 
+    /// <summary>Whoever outlives a finished round is still there in the next (retail recording 2026-12-10), unless that
+    /// is the boss's or there is none.</summary>
+    public bool KeepsFighters => Completed + 1 < Limit && !(HasBoss && Completed + 2 == Limit);
+
     public bool Finish(CharacterSaves.SavedItem reward, byte encounter = 0, bool faridun = false)
     {
         if (!Ready) return false;
-        living.Clear();
+        if (!KeepsFighters) living.Clear();
         rewards.Add(reward); Completed++;
         Current = Completed == Limit ? Stage.Complete : Stage.Choosing;
         if (Current == Stage.Choosing) OfferRound(encounter, faridun);
@@ -98,7 +119,7 @@ public sealed class UltimatumRun
     public IReadOnlyList<CharacterSaves.SavedItem>? Claim()
     {
         if (Current is not (Stage.Choosing or Stage.Complete)) return null;
-        Current = Stage.Claimed; offered.Clear();
+        Current = Stage.Claimed; offered.Clear(); living.Clear();
         var result = rewards.ToArray(); rewards.Clear();
         return result;
     }

@@ -7,7 +7,8 @@ namespace GameServer.Modules.Ultimatum;
 public sealed partial class UltimatumModule
 {
     static readonly string[] RewardCategories = ["currency_items", "divination_cards", "unique_items", "gem", "jewellery", "maps",
-        "breach", "essence", "fragments", "fossils", "legion", "blight", "delirium", "heist", "corrupted_rares", "catalyst", "inscribed_ultimatums"];
+        "abyss", "breach", "essence", "fragments", "fossils", "legion", "blight", "delirium", "heist", "corrupted_rares", "scarabs", "catalyst",
+        "inscribed_ultimatums", "ultimatum_uniques"];
 
     static readonly ConditionalWeakTable<ItemCatalog, GemRewards> GemPools = new();
 
@@ -48,8 +49,8 @@ public sealed partial class UltimatumModule
         IEnumerable<ItemCatalog.BaseType> candidates = category switch
         {
             "currency_items" => ItemDrops.Currency.Select(c => items.Find(c.Id)).OfType<ItemCatalog.BaseType>(),
-            "catalyst" => ClientTables.TableOrEmpty("AlternateQualityTypes").Where(row => row.Bool("IsCatalyst"))
-                .Select(row => items.Row(row.Int("Item"))).OfType<ItemCatalog.BaseType>(),
+            "catalyst" => CatalystGroups.SelectMany(g => g.Names).Select(items.Find).OfType<ItemCatalog.BaseType>(),
+            "scarabs" => DropsFor(p).ActiveScarabs,
             _ => items.All.Where(t => !(live is not null && t.Id.StartsWith("Metadata/Items/Scarabs/", StringComparison.Ordinal)
                     && !live.Contains(t.Row))
                 && !t.Id.Contains("/ScoutingReports/", StringComparison.Ordinal)
@@ -58,7 +59,8 @@ public sealed partial class UltimatumModule
             {
                 "divination_cards" => t.Class == "DivinationCard",
                 "jewellery" => t.Class is "Ring" or "Amulet" or "Belt" && ItemDrops.Droppable(t),
-                "maps" => t.Class == "Map" && ItemDrops.Droppable(t),
+                "maps" => t.Id.StartsWith("Metadata/Items/Maps/MapKeyTier", StringComparison.Ordinal),
+                "abyss" => t.Class == "AbyssJewel" && ItemDrops.Droppable(t),
                 "breach" => t.Id.Contains("Breach", StringComparison.Ordinal) && t.Class is "StackableCurrency" or "MapFragment",
                 "essence" => t.Id.StartsWith("Metadata/Items/Currency/CurrencyEssence", StringComparison.Ordinal),
                 // Unrelenting Timeless Emblems (...Uber) were removed in 3.29.0.
@@ -83,69 +85,257 @@ public sealed partial class UltimatumModule
         return [.. candidates.Where(t => t.Supported && t.DropLevel <= level && (category != "maps" || level >= 68))];
     }
 
+    // Relative frequency within a group is calibration; the groups and their order are poewiki's "Ultimatum Rewards".
+    // Sinistral and Dextral come only from a Mirage's trial, Tainted only from the Trialmaster.
+    static readonly (int Weight, string[] Names)[] CatalystGroups =
+    [
+        (6, ["Intrinsic Catalyst"]),
+        (3, ["Noxious Catalyst", "Imbued Catalyst", "Abrasive Catalyst", "Turbulent Catalyst"]),
+        (1, ["Accelerating Catalyst", "Unstable Catalyst", "Fertile Catalyst", "Tempering Catalyst", "Prismatic Catalyst"]),
+    ];
+    static readonly string[] MirageCatalysts = ["Sinistral Catalyst", "Dextral Catalyst"];
+    static readonly string[] UltimatumUniques = ["Temptation Step", "Gamblesprint", "Relic of the Pact"];
+    static readonly HashSet<string> LowCurrency = ["Orb of Alteration", "Orb of Alchemy", "Chromatic Orb", "Orb of Chance",
+        "Orb of Fusing", "Glassblower's Bauble", "Jeweller's Orb"];
+    static readonly HashSet<string> MidCurrency = ["Blessed Orb", "Orb of Binding", "Chaos Orb", "Cartographer's Chisel",
+        "Enkindling Orb", "Gemcutter's Prism", "Orb of Horizons", "Instilling Orb", "Orb of Regret", "Regal Orb",
+        "Orb of Scouring", "Orb of Unmaking", "Vaal Orb"];
+    // Exalted and Divine equally often, both more than Annulment, that more than Sacred; the numbers are calibration.
+    static readonly (string Name, int Weight)[] HighCurrency =
+        [("Exalted Orb", 10), ("Divine Orb", 10), ("Orb of Annulment", 6), ("Sacred Orb", 1)];
+
+    /// <summary>The reward table a round pays from (poewiki "Ultimatum Rewards", 3.29): the colour of the map and the round
+    /// it counts as. Every round past the tenth pays as the tenth.</summary>
+    public sealed record RewardStep(bool Campaign, int Colour, int Round)
+    {
+        public const int MaxRound = 10;
+        public static RewardStep Of(bool campaign, int mapTier, int round, int extraRounds) =>
+            new(campaign, mapTier <= 5 ? 0 : mapTier <= 10 ? 1 : 2, Math.Clamp(round + Math.Max(0, extraRounds), 1, MaxRound));
+
+        public bool Early => Campaign ? Round <= 4 : Round <= 3;
+        public bool Late => !Campaign && Round >= 9;
+        public bool CatalystRound => Campaign ? Round == 5 : Round is 4 or 8;
+
+        public (int Min, int Max) Catalysts => Campaign ? (1, 1) : Round < 8 ? (1, Colour == 2 ? 2 : 1)
+            : Round == 8 ? (2, Colour == 2 ? 3 : 2) : Colour switch { 0 => (2, 3), 1 => (3, 3), _ => (4, 4) };
+
+        public (int Min, int Max)? Low => Campaign ? Early ? (2, 2) : (2, 3) : Early ? (4 + Colour, 5 + Colour)
+            : Late ? null : Colour switch { 0 => (9, 11), 1 => (10, 14), _ => (12, 16) };
+
+        public (int Min, int Max)? Mid => Campaign ? Early ? null : (1, 1) : Early ? (Colour == 0 ? (1, 1) : (2, 2))
+            : Late ? Colour switch { 0 => (4, 5), 1 => (5, 6), _ => (6, 8) } : Colour switch { 0 => (2, 3), 1 => (3, 3), _ => (3, 4) };
+
+        public (int Min, int Max)? High => Late ? (1, Colour + 1) : null;
+
+        /// <summary>Corrupted implicits a rare comes with; 0 when the round gives no rares.</summary>
+        public int RareImplicits => Early ? 1 : Campaign ? 2 : Round is 5 or 6 ? 2 : 0;
+
+        /// <summary>The least rare card a round still offers; the commoner ones have left its pool.</summary>
+        public string? CommonestCard => Campaign || Early ? null : Late ? "The Insatiable" : "The Inoculated";
+
+        /// <summary>In red maps a one-implicit unique is of this tier or rarer from round 5.</summary>
+        public int CommonestUniqueTier => Campaign || Early || Colour < 2 ? int.MaxValue : Late ? 3 : 4;
+
+        public bool Offers(string category) => category switch
+        {
+            "currency_items" => true,
+            "divination_cards" or "essence" => !Campaign || !Early,
+            "gem" => !Campaign || Early,
+            "jewellery" or "corrupted_rares" => RareImplicits > 0,
+            "catalyst" or "inscribed_ultimatums" or "ultimatum_uniques" => Late,
+            "scarabs" => !Campaign && !Early,
+            _ => !Campaign,
+        };
+    }
+
+    static RewardStep StepOf(Player p, byte level, int round) => RewardStep.Of(!MapDevices.IsMapArea(p.Layout.Hash),
+        MapRunOf(p)?.Area.Tier is int tier and > 0 ? tier : Math.Clamp(level - 67, 1, 16), round, S(p, "map_ultimatum_reward_tiers_+"));
+
+    static int Between((int Min, int Max) range, Random rng) => rng.Next(range.Min, range.Max + 1);
+
     static Item? RollReward(Player p, byte level, int round, Random rng, bool mapOwner)
     {
-        bool forcedCatalyst = S(p, "map_ultimatum_rewards_are_catalysts") > 0;
-        // Category weights and stack growth are server calibration; native area stats multiply the corresponding category.
-        var pools = (forcedCatalyst ? new[] { "catalyst" } : RewardCategories).Select(category =>
-            (Category: category, Pool: RewardPool(p, level, category), Weight: Math.Max(0L,
-                (category is "unique_items" or "inscribed_ultimatums" ? 10 : 100) * (100L + S(p, $"map_ultimatum_reward_{category}_chance_+%")))))
-            .Where(c => c.Pool.Length > 0 || c.Category == "unique_items").ToArray();
-        long total = pools.Sum(c => c.Weight);
-        if (total <= 0) return null;
-        long pick = rng.NextInt64(total);
-        var chosen = pools[^1];
-        foreach (var candidate in pools) if ((pick -= candidate.Weight) < 0) { chosen = candidate; break; }
-        if (chosen.Category == "inscribed_ultimatums") return CreateInscribedReward(p, level, rng);
-        if (chosen.Category == "unique_items")
+        var step = StepOf(p, level, round);
+        if (step.CatalystRound || S(p, "map_ultimatum_rewards_are_catalysts") > 0) return CatalystReward(p, level, step, rng, mapOwner);
+        // Category weights are server calibration; native area stats multiply the corresponding category.
+        var pools = RewardCategories.Where(step.Offers).Select(category =>
+            (Category: category, Pool: category is "unique_items" or "ultimatum_uniques" ? [] : RewardPool(p, level, category),
+            Weight: Math.Max(0L, (category switch { "ultimatum_uniques" => 3, "unique_items" or "inscribed_ultimatums" => 10, _ => 100 })
+                * (100L + S(p, $"map_ultimatum_reward_{(category == "ultimatum_uniques" ? "unique_items" : category)}_chance_+%")))))
+            .Where(c => c.Pool.Length > 0 || c.Category is "unique_items" or "ultimatum_uniques").ToList();
+        // A category can come up empty (no unique of the tier, no card so rare): the round then pays from the others.
+        while (pools.Sum(c => c.Weight) is > 0 and var total)
         {
-            var uniques = UniquesFor(p).All.Where(u => !u.EncounterOnly && DropsFor(p).IsDropEligibleUnique(u, level)
-                && ItemsFor(p).Find(u.BaseTypeId) is { Supported: true }).ToArray();
-            var selected = DropsFor(p).PickUnique(uniques, rng);
-            return selected is not null && UniquesFor(p).Create(selected, rng) is { } unique
-                ? unique with { ItemLevel = level, Corrupted = true } : null;
+            long pick = rng.NextInt64(total);
+            var chosen = pools[^1];
+            foreach (var candidate in pools) if ((pick -= candidate.Weight) < 0) { chosen = candidate; break; }
+            if (RollCategory(p, level, step, chosen.Category, chosen.Pool, rng, mapOwner) is { } item) return item;
+            pools.Remove(chosen);
         }
-        var weighted = chosen.Category == "currency_items" ? DropsFor(p).CurrencyDrop(level, rng, excludeScrolls: true)
-            : chosen.Category == "divination_cards" ? DropsFor(p).Card(rng, level, areaId: null, mapTier: 0) : null;
-        var type = weighted?.Type ?? chosen.Pool[rng.Next(chosen.Pool.Length)];
-        int tier = Math.Max(1, round + S(p, "map_ultimatum_reward_tiers_+"));
-        int stackCount;
-        if (chosen.Category == "currency_items")
+        return null;
+    }
+
+    static Item? RollCategory(Player p, byte level, RewardStep step, string category, ItemCatalog.BaseType[] pool, Random rng, bool mapOwner)
+    {
+        switch (category)
         {
-            double w = DropDataProvider.Default.Current.CurrencyWeights.TryGetValue(type.Id, out var row) ? row.Weight : 10.0;
-            // Prevent rare chase currency (Divine, Exalt, Sacred, Mirror, Lock) from exploding into stacks of 10 on round 10.
-            stackCount = w >= 80.0 ? Math.Min(tier, 8) : w >= 20.0 ? Math.Clamp((tier + 1) / 2, 1, 4) : 1;
+            case "catalyst": return CatalystReward(p, level, step, rng, mapOwner);
+            case "inscribed_ultimatums": return CreateInscribedReward(p, level, rng);
+            case "unique_items": return UniqueReward(p, level, step, rng);
+            case "ultimatum_uniques": return UniquesFor(p).Create(UltimatumUniques[rng.Next(UltimatumUniques.Length)], rng) is { } own
+                ? own with { ItemLevel = level } : null;
+            case "currency_items": return CurrencyReward(p, level, step, rng);
+            case "divination_cards": return CardReward(p, level, step, rng);
+            case "scarabs": return DropsFor(p).Scarab(rng, level)?.Item;
+            case "maps": return MapReward(p, level, step, rng);
+            case "jewellery" or "corrupted_rares": return RareReward(p, level, step, pool, rng);
+            case "gem": return GemReward(p, pool, step, rng) is { } gem ? gem with { ItemLevel = level } : null;
         }
-        else if (chosen.Category == "divination_cards")
-        {
-            double w = DropsFor(p).PublishedCategoryWeight("card", type.Id);
-            stackCount = w >= 0.002 ? Math.Clamp((tier + 1) / 3, 1, 3) : 1;
-        }
+        var type = pool[rng.Next(pool.Length)];
+        // Stack growth of the other leagues' rewards is server calibration.
+        var item = ItemCatalog.Create(type) with { ItemLevel = level,
+            StackSize = (ushort)Math.Clamp(step.Round, 1, Math.Max(1, (int)type.MaxStack)) };
+        return category == "abyss" ? RollsFor(p).Alchemy(item, rng) : item;
+    }
+
+    /// <summary>The only reward area quantity scales: rounded down, at most a stack of ten.</summary>
+    static Item? CatalystReward(Player p, byte level, RewardStep step, Random rng, bool mapOwner)
+    {
+        if (S(p, "map_ultimatum_catalysts_to_inscribed") > 0) return CreateInscribedReward(p, level, rng);
+        var items = ItemsFor(p);
+        string name;
+        if (mapOwner && rng.Next(100) < Math.Clamp(S(p, "map_ultimatum_faridun_%_chance_catalyst_rewards_converted_to_new_type"), 0, 100))
+            name = MirageCatalysts[rng.Next(MirageCatalysts.Length)];
         else
         {
-            stackCount = tier;
+            int pick = rng.Next(CatalystGroups.Sum(g => g.Weight));
+            var group = CatalystGroups[^1];
+            foreach (var candidate in CatalystGroups) if ((pick -= candidate.Weight) < 0) { group = candidate; break; }
+            name = group.Names[rng.Next(group.Names.Length)];
         }
-        var item = (weighted?.Item ?? ItemCatalog.Create(type)) with { ItemLevel = level,
-            StackSize = (ushort)Math.Clamp(stackCount, 1, Math.Max(1, (int)type.MaxStack)) };
-        if (chosen.Category is "jewellery" or "corrupted_rares" || type.Class == "Map")
-            item = RollsFor(p).Alchemy(item, rng) ?? item;
-        if (chosen.Category is "corrupted_rares" or "gem" || type.Class == "Map") item = item with { Corrupted = true };
-        if (chosen.Category == "gem")
-            item = item with { GemExperience = ItemsFor(p).Gem(type)?.ExperienceFor(Math.Clamp(1 + tier, 1, 20)) ?? 0,
-                Quality = (byte)Math.Min(20, tier) };
-        if (chosen.Category == "catalyst" && mapOwner
-            && rng.Next(100) < Math.Clamp(S(p, "map_ultimatum_faridun_%_chance_catalyst_rewards_converted_to_new_type"), 0, 100))
-            return CreateInscribedReward(p, level, rng);
-        return item;
+        if (items.Find(name) is not { Supported: true } type) return null;
+        int quantity = AreaQuantityRarityPct(MapModsOf(p), p.Instance).Iiq;
+        return ItemCatalog.Create(type) with { ItemLevel = level, StackSize = CatalystStack(Between(step.Catalysts, rng), quantity) };
+    }
+
+    public static ushort CatalystStack(int count, int areaQuantity) =>
+        (ushort)Math.Clamp(count * (100L + Math.Max(0, areaQuantity)) / 100, 1, 10);
+
+    static Item? CurrencyReward(Player p, byte level, RewardStep step, Random rng)
+    {
+        (int Min, int Max)?[] tiers = [step.Low, step.Mid, step.High];
+        int[] offered = [.. Enumerable.Range(0, tiers.Length).Where(i => tiers[i] is not null)];
+        int tier = offered[rng.Next(offered.Length)];
+        ItemDrops.Drop? drop = null;
+        if (tier == 2)
+        {
+            int pick = rng.Next(HighCurrency.Sum(c => c.Weight));
+            string name = HighCurrency[^1].Name;
+            foreach (var candidate in HighCurrency) if ((pick -= candidate.Weight) < 0) { name = candidate.Name; break; }
+            if (ItemsFor(p).Find(name) is { Supported: true } type) drop = new(ItemCatalog.Create(type), type);
+        }
+        else drop = DropsFor(p).CurrencyDrop(level, rng, excludeScrolls: true, accepts: t => (tier == 0 ? LowCurrency : MidCurrency).Contains(t.Name));
+        return drop is null ? null : drop.Item with { ItemLevel = level,
+            StackSize = (ushort)Math.Clamp(Between(tiers[tier]!.Value, rng), 1, Math.Max(1, (int)drop.Type.MaxStack)) };
+    }
+
+    static Item? CardReward(Player p, byte level, RewardStep step, Random rng)
+    {
+        double limit = step.CommonestCard is { } name && ItemsFor(p).Find(name) is { } marker
+            ? DropsFor(p).PublishedCategoryWeight("card", marker.Id) : 0;
+        for (int attempt = 0; attempt < 200; attempt++)
+            if (DropsFor(p).Card(rng, level) is { } card
+                && (limit <= 0 || DropsFor(p).PublishedCategoryWeight("card", card.Type.Id) <= limit))
+                return card.Item with { ItemLevel = level, StackSize = 1 };
+        return null;
+    }
+
+    static Item? RareReward(Player p, byte level, RewardStep step, ItemCatalog.BaseType[] pool, Random rng)
+    {
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            var type = pool[rng.Next(pool.Length)];
+            if (RollsFor(p).Alchemy(ItemCatalog.Create(type) with { ItemLevel = level }, rng) is { } rare
+                && Corrupt(p, rare, step.RareImplicits, rng) is { } corrupted) return corrupted;
+        }
+        return null;
+    }
+
+    static Item? Corrupt(Player p, Item item, int implicits, Random rng) => implicits > 1
+        ? VaalCorruption.CorruptTwice(ItemsFor(p), RollsFor(p), item, rng)
+        : VaalCorruption.CorruptImplicit(ItemsFor(p), RollsFor(p), item, rng);
+
+    static Item? UniqueReward(Player p, byte level, RewardStep step, Random rng)
+    {
+        // Early rounds corrupt one implicit, later ones one or two; which of the two is an even split (calibration).
+        int implicits = step.Early ? 1 : rng.Next(1, 3);
+        var tiers = DropDataProvider.Default.Current.UniqueDropLevelsOrEmpty;
+        bool Rare(string name) => implicits > 1 || step.CommonestUniqueTier == int.MaxValue
+            || !tiers.TryGetValue(name, out var row) || row.Tier is not ['T', var digit] || digit - '0' <= step.CommonestUniqueTier;
+        var uniques = UniquesFor(p).All.Where(u => !u.EncounterOnly && !UltimatumUniques.Contains(u.Name) && Rare(u.Name)
+            && DropsFor(p).IsDropEligibleUnique(u, level)
+            && ItemsFor(p).Find(u.BaseTypeId) is { Supported: true, Class: not ("Map" or "MapKey") }).ToArray();
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            if (DropsFor(p).PickUnique(uniques, rng) is not { } selected || UniquesFor(p).Create(selected, rng) is not { } unique) continue;
+            unique = unique with { ItemLevel = level };
+            if (unique.Components.Contains("Flask")) return unique with { Corrupted = true };
+            if (Corrupt(p, unique, implicits, rng) is { } corrupted) return corrupted;
+        }
+        return null;
+    }
+
+    static Item? MapReward(Player p, byte level, RewardStep step, Random rng)
+    {
+        int tier = MapRunOf(p)?.Area.Tier is int own and > 0 ? Math.Min(own, 16) : Math.Clamp(level - 67, 1, 16);
+        // A map with one layer of Delirium is a reward too; no server path makes such an item yet, so it is not offered.
+        string[] kinds = step.Early ? ["corrupted"] : step.Late ? ["unique", "eight", "guardian"] : ["corrupted", "unique", "eight"];
+        switch (kinds[rng.Next(kinds.Length)])
+        {
+            case "unique" when DropsFor(p).UniqueMapDrop(level, rng, level) is { } unique: return unique.Item;
+            case "guardian" when ItemsFor(p).Find("Metadata/Items/Maps/MapKeyShaperGuardian") is { Supported: true } guardian:
+                return ItemCatalog.Create(guardian) with { ItemLevel = level };
+            case "corrupted" when DropsFor(p).MapAtTier(tier, level, MonsterRarity.Normal, rng, 0, corruptEightMods: false, fromCampaign: true) is { } map:
+                return (RollsFor(p).Alchemy(map.Item, rng) ?? map.Item) with { ItemLevel = level, Corrupted = true };
+            default: return DropsFor(p).MapAtTier(tier, level, MonsterRarity.Normal, rng, 0, corruptEightMods: true)?.Item;
+        }
+    }
+
+    /// <summary>Gem rewards: 23% quality, level 21, 21/20, 20/23, level 20 or level 1 with a random quality. Round seven offers no
+    /// random-quality gem. A gem past its ordinary maximum is corrupted.</summary>
+    static Item? GemReward(Player p, ItemCatalog.BaseType[] pool, RewardStep step, Random rng)
+    {
+        var type = pool[rng.Next(pool.Length)];
+        if (ItemsFor(p).Gem(type) is not { } gem) return null;
+        bool vaal = type.Id.Contains("/SkillGemVaal", StringComparison.Ordinal);
+        bool random = step.Campaign || step.Round != 7;
+        (int Level, int Quality)[] kinds = step.Campaign ? [(1, rng.Next(1, 21))]
+            : random ? [(1, 23), (21, 0), (21, 20), (20, 23), (20, rng.Next(1, 21)), (1, rng.Next(1, 21))] : [(1, 23), (21, 0), (21, 20), (20, 23)];
+        var (gemLevel, quality) = kinds[rng.Next(kinds.Length)];
+        return ItemCatalog.Create(type) with { GemExperience = gem.ExperienceFor(gemLevel), Quality = (byte)quality,
+            Corrupted = vaal || gemLevel > 20 || quality > 20 };
     }
 
     public static Item? CreateInscribedReward(Player p, byte level, Random rng)
     {
         var items = ItemsFor(p);
         if (items.Find(UltimatumTables.ItemisedTrial) is not { Supported: true } type) return null;
-        var rows = ClientTables.Table("UltimatumItemisedRewards").Where(r => !r.Text("Id")!.StartsWith("HardMode", StringComparison.Ordinal)
-            && r.Int("RewardType") is >= 1 and <= 4).ToArray();
-        if (rows.Length == 0 || UltimatumTables.PickEncounter(rng, _ => 0) is not { } encounter) return null;
+        // The reward's own tier (its first trial mod: no more life, then 30, 70, 120 and 200%) needs an area that high.
+        int highest = level >= 83 ? 4 : level >= 80 ? 3 : level >= 77 ? 2 : level >= 73 ? 1 : 0;
+        var tiers = ClientTables.Table("UltimatumItemisedRewards").Where(r => !r.Text("Id")!.StartsWith("HardMode", StringComparison.Ordinal)
+                && r.Int("RewardType") is >= 1 and <= 4 && r.Ints("TrialMods").Length > 0)
+            .GroupBy(r => r.Ints("TrialMods")[0]).OrderBy(g => g.Key).Take(highest + 1).ToArray();
+        if (tiers.Length == 0 || UltimatumTables.PickEncounter(rng, _ => 0) is not { } encounter) return null;
+        var types = tiers[rng.Next(tiers.Length)].GroupBy(r => r.Int("RewardType")).Select(g => (Rows: g.ToArray(), Weight: Math.Max(0, 100 + (g.Key switch
+        {
+            1 => S(p, "map_inscribed_ultimatum_reward_currency_items_chance_+%"),
+            2 => S(p, "map_inscribed_ultimatum_reward_divination_cards_chance_+%"),
+            4 => S(p, "map_inscribed_ultimatum_reward_unique_items_chance_+%"),
+            _ => 0,
+        })))).ToArray();
+        int typePick = types.Sum(t => t.Weight) is > 0 and var sum ? rng.Next(sum) : 0;
+        var rows = types[^1].Rows;
+        foreach (var candidate in types) if ((typePick -= candidate.Weight) < 0) { rows = candidate.Rows; break; }
         var row = rows[rng.Next(rows.Length)];
         uint sacrifice = uint.MaxValue, result = uint.MaxValue;
         int rewardType = row.Int("RewardType");

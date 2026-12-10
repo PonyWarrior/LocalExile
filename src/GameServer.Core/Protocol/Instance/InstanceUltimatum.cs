@@ -22,9 +22,12 @@ public static class InstanceUltimatum
     /// <summary>C→S 0x16a (0x1406acc80): the native Take Rewards button, with no payload.</summary>
     public static bool IsWithdraw(ReadOnlySpan<byte> message) => message.Length == 2 && message[0] == 1 && message[1] == 0x6a;
 
-    /// <summary>S→C 0x16d (0x141f98f90): two big-endian progress counters; 0xffffffff suppresses the first counter.</summary>
-    public static byte[] Progress(uint current, uint target) =>
-        new LoginWriter().U16(ProgressId).U32(current).U32(target).ToArray();
+    /// <summary>S→C 0x16d (0x141f98f90): two big-endian manager 1 inventory ids. The choice window looks both up there
+    /// (0x140695e10, 0x140695140): the next round's reward, then the rewards already earned. The client only reads an
+    /// inventory again when its id changes (0x14176080e), and takes a solo player without a next reward as outside the
+    /// trial (0x1417607dc).</summary>
+    public static byte[] Progress(uint next, uint earned) =>
+        new LoginWriter().U16(ProgressId).U32(next).U32(earned).ToArray();
 
     /// <summary>S→C 0x16e (0x140e27920): UltimatumEncounters row, not its HASH16.</summary>
     public static byte[] Encounter(byte row) => new LoginWriter().U16(EncounterId).U8(row).ToArray();
@@ -32,12 +35,15 @@ public static class InstanceUltimatum
     /// <summary>S→C 0x16f (0x1421b5c70, reader 0x1421b5d90). The five flag bytes retain native field order:
     /// +0x4c, +0x4d, +0x4e, +0x50, +0x4f. The two modifier vectors have big-endian u16 counts and raw little-endian
     /// UltimatumModifiers row indices (0x1421bfb90), unlike ordinary network u16 vectors. The receiver's
-    /// 0x14232db30 bounds-checks each index and multiplies it by the 0xee-byte row size; HASH16 is not a wire key here.</summary>
-    public static byte[] Choices(uint stage, float remainingSeconds, byte round, byte firstFlag, byte secondFlag,
+    /// 0x14232db30 bounds-checks each index and multiplies it by the 0xee-byte row size; HASH16 is not a wire key here.
+    /// Stage 0 is the offer above the altar, 2 the choice window, 1 a round (both hidden, 0x14068db80). The window
+    /// prints +0x4d plus one over +0x4e as its round (0x14068d38b); voters is read against one for a party
+    /// (0x140696198).</summary>
+    public static byte[] Choices(uint stage, float remainingSeconds, byte voters, byte completed, byte rounds,
         bool stopTime, byte selectedIndex, IReadOnlyList<ushort> active, IReadOnlyList<ushort> offered)
     {
         var w = new LoginWriter().U16(ChoicesId).U32(stage).U32(BitConverter.SingleToUInt32Bits(remainingSeconds))
-            .U8(round).U8(firstFlag).U8(secondFlag).U8(stopTime ? (byte)1 : (byte)0).U8(selectedIndex);
+            .U8(voters).U8(completed).U8(rounds).U8(stopTime ? (byte)1 : (byte)0).U8(selectedIndex);
         WriteModifiers(w, active);
         WriteModifiers(w, offered);
         return w.ToArray();

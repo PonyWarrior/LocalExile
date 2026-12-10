@@ -835,6 +835,14 @@ public static class VaalCorruption
         };
     }
 
+    /// <summary>Corrupted equipment with the Vaal Orb's implicit outcome (an Ultimatum reward's single corrupted implicit).
+    /// Null for what <see cref="CorruptTwice"/> refuses.</summary>
+    public static Item? CorruptImplicit(ItemCatalog catalog, ItemRolls rolls, Item item, Random random) =>
+        item.Corrupted || item.Mirrored || item.Vestigial || catalog.ByHash(item.TypeHash) is not { Supported: true } type
+        || type.Unmodifiable || !type.CanBeCorrupted || !type.CanBeMirrored || type.Class is "Jewel" or "AbyssJewel"
+        || item.Components.Contains("SkillGem") || item.Components.Contains("Flask") || !item.Components.Contains("Mods")
+            ? null : CorruptEquipmentImplicit(catalog, rolls, type, item, random);
+
     /// <summary>A twice corrupted unique (an Atlas Anomaly's gift): two corruption implicit outcomes, never the brick to a
     /// rare. The first is the Vaal Orb's own implicit outcome (<see cref="CorruptEquipmentImplicit"/>, with its Eldritch and
     /// special-socket handling); the second adds another corruption implicit of a different mod family. ESTIMATED: no source
@@ -843,11 +851,8 @@ public static class VaalCorruption
     /// are left out as local policy: their implicits come from another mod domain.</summary>
     public static Item? CorruptTwice(ItemCatalog catalog, ItemRolls rolls, Item item, Random random)
     {
-        if (item.Corrupted || item.Mirrored || item.Vestigial || catalog.ByHash(item.TypeHash) is not { Supported: true } type
-            || type.Unmodifiable || !type.CanBeCorrupted || !type.CanBeMirrored || type.Class is "Jewel" or "AbyssJewel"
-            || item.Components.Contains("SkillGem") || item.Components.Contains("Flask") || !item.Components.Contains("Mods"))
-            return null;
-        var result = CorruptEquipmentImplicit(catalog, rolls, type, item, random);
+        if (CorruptImplicit(catalog, rolls, item, random) is not { } result
+            || catalog.ByHash(item.TypeHash) is not { } type) return null;
         var taken = result.Mods.Where(m => m.Section == ModSection.Implicit).ToList();
         if (taken.Count == 0) return null;
         var families = taken.SelectMany(m => catalog.Mods.ByHash(m.Hash)?.Families ?? []).ToHashSet();

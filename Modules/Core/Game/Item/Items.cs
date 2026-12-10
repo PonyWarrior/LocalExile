@@ -2870,6 +2870,10 @@ public static partial class Game
                         await SendItemError(player, used.Item.TypeHash, use.InventoryId, use.ItemId, ItemErrorItemAlreadyFullyLinked);
                 }
             }
+            // Tailoring / Tempering Orb (Heist module) refuse a body armour / weapon holding gems: say why, as the socket orbs do.
+            if (HeistEnchantGemsRefusal(refusedAction, target.Item, ItemsFor(player).ByHash(target.Item.TypeHash))
+                && GameEvents.ResolveItemCurrencyEffect(player, type!) is not null)
+                await SendItemError(player, ItemErrorSocketsNotEmpty);
             Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0071 use {type?.Name ?? $"0x{used.Item.TypeHash:x8}"} on item {use.TargetId}: " +
                 (type is not null && RecognizedItemCurrency(player, type, isEssence)
                     ? "target refused (corrupted / mirrored / identified / wrong rarity / no explicit mods / unsupported sockets / maximum sockets / socketed gems / protected links / fixed defence bases)" : $"not handled: {hex}"));
@@ -2927,6 +2931,14 @@ public static partial class Game
         return implicits.Length == 0 ? item
             : item with { Mods = [.. implicits, .. item.Mods.Where(mod => mod.Section != ModSection.Implicit)] };
     }
+
+    // True when a refused Tailoring / Tempering Orb (CurrencyItems Action heist_armour_enchant / heist_weapon_enchant) was used
+    // on an item it fits that holds a gem: HeistEnchantments refuses those, and the player gets ItemErrorSocketsNotEmpty.
+    static bool HeistEnchantGemsRefusal(string? action, Item target, ItemCatalog.BaseType? targetType) =>
+        action is "heist_armour_enchant" or "heist_weapon_enchant" && targetType is { Unmodifiable: false }
+        && target.Sockets.Any(s => s.Gem is not null)
+        && (action == "heist_armour_enchant" ? targetType.Class == "Body Armour"
+            : targetType.Components.Contains("Weapon") && targetType.Class != "Fishing Rod");
 
     // Where an item named by (inventory id, item id) is: a stash tab when the inventory is one (decided by the inventory, not
     // the item id: stash and character ids can be equal), otherwise the character inventory row holding the id.

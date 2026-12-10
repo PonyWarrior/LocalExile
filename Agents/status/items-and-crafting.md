@@ -219,9 +219,10 @@ Part of [Status](../Status.md); what to build next in this area is in
   Docs: [13](../docs/protocol/13-items.md), "Ancient Orb, chisels and the Eldritch rerolls".
 - **Orb of Conflict** (live 2026-12-11): the lower of the Eater and Exarch implicits rises more often.
   Docs: [13](../docs/protocol/13-items.md), "Eldritch Ichors and Embers".
-- **Tempering and Tailoring Orbs** (Heist module; not checked live): add or replace a weapon or body armour Heist
-  enchant, never a White-socket or all-one-colour one; socket enchants are honoured by the socket orbs and the
-  crafting bench.
+- **Tempering and Tailoring Orbs** (Heist module; Tailoring Orb checked by robot on a Plate Vest): add or replace a
+  weapon or body armour Heist enchant, never a White-socket or all-one-colour one; socket enchants are honoured by the
+  socket orbs and the crafting bench. Refused on an item holding a gem, with ItemErrorSocketsNotEmpty and the orb kept
+  (estimate: retail's reply is not captured).
   Docs: [13](../docs/protocol/13-items.md), "Ancient Orb, chisels and the Eldritch rerolls".
 - **Refracting Fog** (Delirium module; live 2026-12-10: usage can keep the current item's theme): rerolls a cluster
   jewel's small-passive theme among its size's themes, keeping its mods and passive count.

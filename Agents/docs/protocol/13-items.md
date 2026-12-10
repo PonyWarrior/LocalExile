@@ -1524,7 +1524,8 @@ item overrides remain open. No extracted-data changes are required.
   not apply (it works below item level 25).
 - **Tempering and Tailoring Orbs** (Heist module) add or replace a weapon or body armour Heist enchant: an equally
   likely row of `WeaponEnchantmentHeist*`/`ArmourEnchantmentHeist*` (no weights) up to the item level, never the
-  White-socket or all-sockets-one-colour ones (3.29).
+  White-socket or all-sockets-one-colour ones (3.29). An item holding a gem is refused with ItemErrorSocketsNotEmpty
+  (0x04CE, as the socket orbs; estimate, retail's reply is not captured).
   The socket enchants act on the sockets (-3 maximum sockets drops the sockets above the limit, all linked, no colour)
   and the socket orbs and the crafting bench honour them; the Ritual omens (Jeweller, Trichromatism) and the Vaal
   reroll do not yet.

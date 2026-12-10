@@ -33,6 +33,7 @@ static class HeistEnchantments
         if (ItemModStats.IsLockedByCorruption(item, mods) || item.Mirrored || item.Vestigial || type.Unmodifiable) return null;
         if (weapon ? !type.Components.Contains("Weapon") || type.Class == "Fishing Rod" : type.Class != "Body Armour") return null;
         // Refuse items with socketed gems upfront so socket trimming, recolouring or relinking never corrupts them.
+        // Items.HeistEnchantGemsRefusal (game.dll) mirrors these checks to report the gem refusal; keep them in step.
         if (item.Sockets.Any(s => s.Gem is not null)) return null;
 
         string prefix = weapon ? "WeaponEnchantmentHeist" : "ArmourEnchantmentHeist";

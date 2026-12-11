@@ -22,7 +22,7 @@ Part of [Status](../Status.md); what to build next in this area is in
   orb's stack even when the grid is full) and `/item`.
   Docs: [13](../docs/protocol/13-items.md) §4a.
 - The character model wears a unique's own art (e.g. Kaom's Heart), not its base's.
-  Docs: [13](../docs/protocol/13-items.md) §4a.
+  Docs: [13](../docs/protocol/13-items.md) §6 and "Bow model records".
 - Item mods: rarities, mod lists, magic and rare rolls, identification and their stats on the character.
   Battle royale mods (Id containing `Royale`) never roll.
   Docs: [13](../docs/protocol/13-items.md) §2a-§2c, [item crafter](../docs/dev/item-crafter.md).

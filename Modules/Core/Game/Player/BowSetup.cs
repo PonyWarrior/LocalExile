@@ -24,8 +24,9 @@ public static class BowSetup
     public const byte NoStance = 0xff;
 
     /// <summary>The three entries of a bow character's record: the arrow in the right hand, the bow in the left, the
-    /// quiver on the back. <paramref name="bowArt"/> (a unique bow's own art, else the base's), <paramref name="arrowArt"/>
-    /// and <paramref name="quiverArt"/> are ItemVisualIdentity HASH16s.</summary>
+    /// quiver on the back. <paramref name="bow"/> gives the weapon type and stance only; <paramref name="bowArt"/> (the art
+    /// the bow is drawn with, see Equipment.LookOf), <paramref name="arrowArt"/> and <paramref name="quiverArt"/> are
+    /// ItemVisualIdentity HASH16s.</summary>
     public static VisibleItem[] Entries(ItemCatalog.BaseType bow, ushort bowArt, ushort arrowArt, ushort quiverArt) =>
     [
         // slot 0 is the main hand: its weapon type and stance, the art of what that hand draws (an arrow for a bow).

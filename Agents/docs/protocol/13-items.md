@@ -818,6 +818,8 @@ hand; type `0x68`, stance `0xff`), an arrow in slot 0 (right hand; type 14 `Bows
 `DefaultArrow` `0xB2F6`), and the quiver on the back in slot 7 (type `0x68`, stance `0xff`, art `DefaultQuiver`
 `0x328B`). `BowSetup` reproduces these entries; `ItemCatalog.Visual` maps the ItemVisualIdentity ids to their
 HASH16. Without them the bow appeared in the wrong hand and the arrow/quiver were missing or misplaced.
+The bow's art in slot 1 and a worn quiver's art in slot 7 are the item's own (a unique's, e.g. Lioneye's Glare `0x7F64`
+on an Imperial Bow `0xD352`), else the base's, as in §6.
 
 ## 4a. Stacks
 
@@ -1547,6 +1549,9 @@ nothing more; else the item's ItemClasses row + 1, the weapon type skills check,
 `0x1424fae00`), u8 ItemStances row (`0x1424fb6c0`; the row's ItemStance, else its class's: Wand = 2), u16
 ItemVisualIdentity HASH16 (`0x1424fb2e0`), u8. The Gateway sends every visible slot, empty ones with tag 0: a slot left
 out keeps what the model showed before (the unequipped wand stayed in the hand).
+The first reference's art is the item's own ItemVisualIdentity (a unique's: Kaom's Heart `0xF044` on a Glorious Plate,
+whose own art is `0x1377`) when it is a row of that table, else its base type's (`Equipment.LookOf`). Type and stance
+always come from the base type.
 The player object's own list does not set how a two-handed weapon is held: after every area load it was held one-handed
 (live 2026-10-22). The Gateway sends the same list again as a 0x2bc update right after the player and the skill bar, as
 after an equip (verified live 2026-10-22).

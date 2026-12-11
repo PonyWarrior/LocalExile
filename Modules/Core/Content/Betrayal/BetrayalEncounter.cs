@@ -16,8 +16,8 @@ namespace GameServer.Modules.Betrayal;
 /// </summary>
 public sealed class BetrayalEncounter
 {
-    /// <summary>A Transportation mission starts when a living character is this close to its first cart, in cells [capture
-    /// 204414: started at 46, not at 111; ESTIMATE between].</summary>
+    /// <summary>A mission other than an Intervention starts when a living character is this close to its spot, in cells
+    /// [capture 204414, a Transportation: started at 46, not at 111; ESTIMATE between].</summary>
     public const int StartDistance = 55;
 
     /// <summary>An Intervention mission starts when a living character is this close to the member's spot, in cells [capture

@@ -513,8 +513,10 @@ flask buff without a duration has not been seen live.
 `gain_rare_monster_mods_on_kill_ms` on the character adds the stats of the rare's rolled affixes (not its rarity's
 `MonsterRare` mods) to the character's stat sources, so pools, speed, damage and the panel read them as they read gear.
 By the project's rule, not the mod's 20 s: each different modifier is one stack lasting 60 s, and getting it again resets its
-time without counting twice. One `stolen_mods_buff` (BuffDefinitions 269) shows them, with the stack count and the longest
-time left, replaced at each change by the same ticker. Death and an area change end them. A stat with no consumer on the
+time without counting twice. Each steal shows its own `stolen_mods_buff` (BuffDefinitions 269) instance, tagged, with the
+modifier's Mods HASH32 in its list and its own 60 s timer (retail capture 204414); a modifier stolen again gets a second
+instance, while its stats still count once. A linked golem keeps one stacked buff.
+Death and an area change end them. A stat with no consumer on the
 character does nothing. `damage_+%_vs_rare_monsters` scales the rolled hit of melee, area and projectile contacts
 (`WithDamageVsRarity`): (100 + global increased + the belt's roll) / (100 + global increased), so the hit's other increases are not in
 the sum (slightly above the game's). The loss on an area change is a limit: the game keeps them. Replica Headhunter's

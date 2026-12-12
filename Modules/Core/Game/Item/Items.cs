@@ -2873,7 +2873,7 @@ public static partial class Game
             // Tailoring / Tempering Orb (Heist module) refuse a body armour / weapon holding gems: say why, as the socket orbs do.
             if (HeistEnchantGemsRefusal(refusedAction, target.Item, ItemsFor(player).ByHash(target.Item.TypeHash), ItemsFor(player).Mods)
                 && GameEvents.ResolveItemCurrencyEffect(player, type!) is not null)
-                await SendItemError(player, ItemErrorSocketsNotEmpty);
+                await SendItemError(player, used.Item.TypeHash, use.InventoryId, use.ItemId, ItemErrorSocketsNotEmpty);
             Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0071 use {type?.Name ?? $"0x{used.Item.TypeHash:x8}"} on item {use.TargetId}: " +
                 (type is not null && RecognizedItemCurrency(player, type, isEssence)
                     ? "target refused (corrupted / mirrored / identified / wrong rarity / no explicit mods / unsupported sockets / maximum sockets / socketed gems / protected links / fixed defence bases)" : $"not handled: {hex}"));

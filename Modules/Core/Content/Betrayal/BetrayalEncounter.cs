@@ -22,7 +22,7 @@ public sealed class BetrayalEncounter
 
     /// <summary>An Intervention mission starts when a living character is this close to the member's spot, in cells [capture
     /// 204414: started at 25 to 28, not at 41; ESTIMATE between].</summary>
-    public const int InterventionStartDistance = 30;
+    internal const int InterventionStartDistance = 30;
 
     /// <summary>The member does not die: a hit that would kill it stops at this much of its life and it kneels instead.</summary>
     public const int KneelLifePercent = 1;

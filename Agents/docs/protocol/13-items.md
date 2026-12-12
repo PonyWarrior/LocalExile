@@ -1549,9 +1549,10 @@ nothing more; else the item's ItemClasses row + 1, the weapon type skills check,
 `0x1424fae00`), u8 ItemStances row (`0x1424fb6c0`; the row's ItemStance, else its class's: Wand = 2), u16
 ItemVisualIdentity HASH16 (`0x1424fb2e0`), u8. The Gateway sends every visible slot, empty ones with tag 0: a slot left
 out keeps what the model showed before (the unequipped wand stayed in the hand).
-The first reference's art is the item's own ItemVisualIdentity (a unique's: Kaom's Heart `0xF044` on a Glorious Plate,
-whose own art is `0x1377`) when it is a row of that table, else its base type's (`Equipment.LookOf`). Type and stance
-always come from the base type.
+`Equipment.LookOf` resolves the item's art to its own ItemVisualIdentity (Kaom's Heart `0xF044` on a Glorious Plate,
+base art `0x1377`), falling back to base art if the league's item catalog does not know the item's art. The first
+reference sends the skin art when set, else the resolved item art; the art after the stance byte is always the resolved
+item art. The base supplies the type and stance; for a bow these go on the arrow entry (see "Bow model records").
 The player object's own list does not set how a two-handed weapon is held: after every area load it was held one-handed
 (live 2026-10-22). The Gateway sends the same list again as a 0x2bc update right after the player and the skill bar, as
 after an equip (verified live 2026-10-22).

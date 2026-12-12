@@ -36,7 +36,6 @@ public static class BowSetup
     ];
 
     /// <summary>The same entries with the bow drawn as its base type's own art.</summary>
-    [Obsolete("Pass the bow's art: Entries(bow, bowArt, arrowArt, quiverArt).")]
     public static VisibleItem[] Entries(ItemCatalog.BaseType bow, ushort arrowArt, ushort quiverArt) =>
         Entries(bow, bow.VisualIdentity, arrowArt, quiverArt);
 }

@@ -353,8 +353,10 @@ public static partial class Game
 
     // The record's type is the item's ItemClasses row + 1: the client checks skills' weapon restrictions against it.
     // The art is the item's own (a unique's ItemVisualIdentity), else its base type's.
-    public static VisibleItem? LookOf(Item i) => Items.ByHash(i.TypeHash) is { } t
-        ? new VisibleItem(0, Items.IsVisual(i.VisualIdentity) ? i.VisualIdentity : t.VisualIdentity, t.Stance,
+    public static VisibleItem? LookOf(Item i) => LookOf(i, Items);
+
+    static VisibleItem? LookOf(Item i, ItemCatalog catalog) => catalog.ByHash(i.TypeHash) is { } t
+        ? new VisibleItem(0, catalog.IsVisual(i.VisualIdentity) ? i.VisualIdentity : t.VisualIdentity, t.Stance,
             t.ClassRow is >= 0 and < 255 ? (byte)(t.ClassRow + 1) : (byte)1) : null;
 
     // What the model wears: the equipped items, dressed in the worn cosmetics (CosmeticEffects). A skin replaces the item's
@@ -362,7 +364,8 @@ public static partial class Game
     // model slots no item uses, which go out empty when nothing is worn there so taking one off clears it.
     public static IReadOnlyList<VisibleItem> Looks(Player player, PlayerInventories items)
     {
-        var looks = items.Equipped(LookOf).ToList();
+        var catalog = ItemsFor(player);
+        var looks = items.Equipped(item => LookOf(item, catalog)).ToList();
         // A weapon whose requirements are not met is not in the hands (WeaponProfileFor, WeaponFor): the model leaves it out
         // and its slot goes out empty, so the client greys out the skills that need it (11-skills.md §10a) and the default
         // attack punches, while the inventory still shows the item where it is.
@@ -370,7 +373,7 @@ public static partial class Game
         {
             int hand = looks.FindIndex(l => l.Slot == slot);
             if (hand < 0 || EnergyBladeRow(player, row, items.Items(row)) is not [var held, ..]) continue;
-            looks[hand] = IsInactive(player, held.Id) ? VisibleItem.Empty(slot) : LookOf(held.Item) is { } look
+            looks[hand] = IsInactive(player, held.Id) ? VisibleItem.Empty(slot) : LookOf(held.Item, catalog) is { } look
                 ? look with { Slot = slot } : looks[hand];
         }
         // A bow is held in the left hand, and its model slot is not the main hand's: BowSetup holds the record the live server
@@ -383,14 +386,14 @@ public static partial class Game
         {
             int quiver = looks.FindIndex(l => l.Slot == 1 && l.VisualIdentity != 0);
             ushort bowArt = looks.Find(l => l.Slot == 0) is { VisualIdentity: not 0 } held ? held.VisualIdentity : bow.VisualIdentity;
-            ushort quiverArt = quiver >= 0 ? looks[quiver].VisualIdentity : ItemsFor(player).Visual("DefaultQuiver") ?? 0x328b;
+            ushort quiverArt = quiver >= 0 ? looks[quiver].VisualIdentity : catalog.Visual("DefaultQuiver") ?? 0x328b;
             // The bow moves to the left hand's entry and the worn quiver to the back; the default quiver is no item.
             classes.Remove(0);
             classes.Remove(7);
             if (quiver >= 0) classes[7] = looks[quiver].Type - 1;
             classes[1] = bow.ClassRow;
             looks.RemoveAll(l => l.Slot is 0 or 1 or 7);
-            looks.AddRange(BowSetup.Entries(bow, bowArt, ItemsFor(player).Visual("DefaultArrow") ?? 0xb2f6, quiverArt));
+            looks.AddRange(BowSetup.Entries(bow, bowArt, catalog.Visual("DefaultArrow") ?? 0xb2f6, quiverArt));
         }
         var cosmeticSlots = CosmeticEffects.CosmeticOnlySlots.ToDictionary(s => s, VisibleItem.Empty);
         foreach (var worn in WornCosmetics(player))

@@ -440,13 +440,13 @@ public static partial class Game
 
     public static Task<bool> TrySendWorldRemoval(
         Player player, uint id, string? log, Func<bool>? still, Func<byte[]?>? atGate,
-        Action? onAdmitted, bool sendRemaining) =>
+        Action<bool>? onAdmitted, bool sendRemaining) =>
         RemoveWorldObject(player, id, log, still, atGate, finalUpdate: null,
             onAdmitted: onAdmitted, sendRemaining: sendRemaining);
 
     static async Task<bool> RemoveWorldObject(Player player, uint id, string? log, Func<bool>? still,
         Func<byte[]?>? atGate, byte[]? finalUpdate, WorldObject? incarnation = null,
-        Action? onAdmitted = null, bool sendRemaining = true)
+        Action<bool>? onAdmitted = null, bool sendRemaining = true)
     {
         bool admitted;
         if (!player.Connection.LockstepClient && !InAreaFrame(player))
@@ -459,6 +459,7 @@ public static partial class Game
                 if (current is { Length: > 0 })
                 {
                     sent = true;
+                    onAdmitted?.Invoke(false);
                     if (viewer is null && player.Area.Delta.ViewerOf(id, player) is null)
                         player.Area.Objects.RecordDirect(id, current, AreaDelta.Kind.Remove, player, log);
                     if (finalUpdate is not null) return [.. finalUpdate, .. current];
@@ -466,7 +467,6 @@ public static partial class Game
                 return current;
             });
             admitted = sent;
-            if (admitted) onAdmitted?.Invoke();
         }
         else
         {
@@ -483,7 +483,7 @@ public static partial class Game
             }, still);
             if (admitted)
             {
-                onAdmitted?.Invoke();
+                onAdmitted?.Invoke(true);
                 if (QuestKillCommitOutput is null) await target.Removed;
             }
         }

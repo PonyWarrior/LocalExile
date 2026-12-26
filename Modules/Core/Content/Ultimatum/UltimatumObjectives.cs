@@ -239,8 +239,10 @@ public sealed partial class UltimatumModule
             var body = new MonsterObject(live.X, live.Y, Math.Max(1u, life), altarType.Components,
                 StateMachine: states, Team: 0, Stats: [(Stat.MaximumLife, (int)maximum), (Stat.BaseMaximumLife, (int)maximum)])
                 { ObjectFlags = 2 };
-            await SendChecked(p, () => SendWorldCreate(p, live.Altar, () => InstanceEntities.CreateObject(live.Altar,
+            bool created = await SendChecked(p, () => SendWorldCreate(
+                p, live.Altar, () => InstanceEntities.CreateObject(live.Altar,
                 InstanceEntities.ObjectTypeHash(AltarType), body.Blob()), "Ultimatum altar", awaitBirth: false));
+            if (!created) return;
             view.Objects.Add(live.Altar);
         }
         else
@@ -282,9 +284,10 @@ public sealed partial class UltimatumModule
             {
                 var body = new QuestObject(circle.X, circle.Y, runeType.Components)
                     { Awake = true, StateMachine = sm, Scale = (float)(objective.State.CircleRadius / 8) };
-                await SendChecked(p, () => SendWorldCreate(p, id, () => InstanceEntities.CreateObject(
+                bool created = await SendChecked(p, () => SendWorldCreate(p, id, () => InstanceEntities.CreateObject(
                     id, InstanceEntities.ObjectTypeHash(RuneType), body.Blob()),
                     "Ultimatum capture rune", awaitBirth: false));
+                if (!created) continue;
             }
             view.Objects.Add(id);
             float progress = objective.State.Target > 0 ? (float)(circle.Seconds / objective.State.Target) : 1f;

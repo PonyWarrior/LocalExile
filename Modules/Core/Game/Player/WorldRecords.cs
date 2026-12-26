@@ -459,7 +459,6 @@ public static partial class Game
                 if (current is { Length: > 0 })
                 {
                     sent = true;
-                    onAdmitted?.Invoke(false);
                     if (viewer is null && player.Area.Delta.ViewerOf(id, player) is null)
                         player.Area.Objects.RecordDirect(id, current, AreaDelta.Kind.Remove, player, log);
                     if (finalUpdate is not null) return [.. finalUpdate, .. current];
@@ -467,9 +466,11 @@ public static partial class Game
                 return current;
             });
             admitted = sent;
+            if (admitted) onAdmitted?.Invoke(false);
         }
         else
         {
+            bool usedFramed = QuestKillCommitOutput is null && InAreaFrame(player);
             var target = incarnation ?? player.Connection.WorldOutput.PublishedObject(id);
             admitted = await SendWorldBatch(player, QuestKillCommitOutput is not null ? [] : [target], _ =>
             {
@@ -483,7 +484,7 @@ public static partial class Game
             }, still);
             if (admitted)
             {
-                onAdmitted?.Invoke(true);
+                onAdmitted?.Invoke(usedFramed);
                 if (QuestKillCommitOutput is null) await target.Removed;
             }
         }
